@@ -11,7 +11,7 @@ test("denies the commands that killed their own shell last week", () => {
     "pkill -f cors_serve.py; rm -f sender.html",
     'pkill -f "http.server 8765"; echo stopped',
     "cd /tmp/x && pkill -9 -f /tmp/vf/serve.py",
-    'pgrep -f "agni-watch.mjs --session 5b47deb7" | xargs -r kill; echo done',
+    'pgrep -f "log-watch.mjs --session 5b47deb7" | xargs -r kill; echo done',
     "kill $(pgrep -f 'user-data-dir=/tmp/chromium-gh-copy' | head -1) 2>/dev/null",
     "pkill --full vite",
     "pkill -fx 'node server.js'",

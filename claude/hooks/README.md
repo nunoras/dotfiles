@@ -24,7 +24,7 @@ Linux.
 ## prose guard (`ai/scripts/prose-guard.mjs`)
 
 A `PreToolUse` hook on the Bash and PowerShell tools.
-It denies `gh pr|issue create|edit|comment|review`, `git commit`, `agni project propose|answer` and `agni worker submit|ask` when the command, or a file it passes with `--body-file`, `-F`, `--file` or `--description`, holds an emoji or an em dash.
+It denies `gh pr|issue create|edit|comment|review`, and `git commit` when the command, or a file it passes with `--body-file`, `-F`, `--file` or `--description`, holds an emoji or an em dash.
 The deny reason lists each line, so the agent rewrites it and runs the command again.
 Any other command, or input it cannot parse, passes untouched.
 
@@ -46,6 +46,6 @@ node ~/.claude/scripts/verify-gate.mjs --unset
 node ~/.claude/scripts/verify-gate.mjs --list
 ```
 
-Commands live in `~/.claude/verify-gate.json`, keyed by the repo's real top-level path, so a cloned repo cannot supply its own command and agni worktrees are not gated.
+Commands live in `~/.claude/verify-gate.json`, keyed by the repo's real top-level path, so a cloned repo cannot supply its own command.
 The command runs only when the working tree differs from the last tree that passed.
 After three blocked stops in one session it lets the turn end and tells the agent to report `BLOCKED`.
