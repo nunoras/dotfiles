@@ -8,6 +8,8 @@ Hook commands run through Git Bash on Windows and `sh` on Linux, so they are wri
 One `settings.json` works on both platforms and on machines with different usernames.
 Every hook passes input it cannot parse untouched.
 
+Run the tests from the repo root with `npm test`.
+
 ## skills-sync.mjs
 
 A `SessionStart` hook that links shared and plugin skills into `~/.agents/skills` for pi and Codex.
