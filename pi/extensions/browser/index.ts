@@ -1,35 +1,3 @@
-/**
- * Browser extension — Playwright-driven headless Chromium pi can drive.
- *
- * Exposes a small set of tools the LLM can call to debug a live web app:
- *   - browser_goto         navigate
- *   - browser_eval         run JS in the page (read localStorage, decode JWTs,
- *                          inspect the DOM, etc.)
- *   - browser_console      drain buffered console + pageerror entries
- *   - browser_network      drain buffered network requests (status, headers)
- *   - browser_fill         fill an input
- *   - browser_click        click an element
- *   - browser_screenshot   write a PNG to /tmp and return the path
- *   - browser_close        close the persistent browser
- *
- * Plus a /browser command for quick status / close from the TUI.
- *
- * Browser state is a singleton kept alive across tool calls so login
- * sessions, cookies, and localStorage survive between turns. It's torn
- * down on `session_shutdown`.
- *
- * Setup:
- *   cd ~/.pi/agent/extensions/browser
- *   npm install
- *   npx playwright install chromium
- *   # then /reload in pi (or restart)
- *
- * Tweaks:
- *   PI_BROWSER_HEADFUL=1   launch a visible window (useful when debugging
- *                          the extension itself).
- *   PI_BROWSER_PROFILE     override the user-data dir (default ~/.pi/agent/extensions/browser/.profile)
- */
-
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { mkdtempSync } from "node:fs";
@@ -104,23 +72,10 @@ function filterHeaders(
   return out;
 }
 
-/**
- * Serialize all tool executions against the single shared Page.
- *
- * Playwright's Page is not concurrent-safe: if pi fires multiple browser_*
- * tools in one block (which it does by default for independent calls), two
- * `fill`s will race into the same field, and a `goto` followed by an `eval`
- * in the same batch will hit "Execution context was destroyed" because the
- * eval lands during the navigation teardown.
- *
- * Wrapping every execute body in this queue costs the latency we should be
- * paying anyway and removes the entire class of race from the LLM's mental
- * model.
- */
-let opQueue: Promise<unknown> = Promise.resolve();
+let sharedPageQueue: Promise<unknown> = Promise.resolve();
 function serialize<T>(fn: () => Promise<T>): Promise<T> {
-  const next = opQueue.then(fn, fn);
-  opQueue = next.catch(() => {});
+  const next = sharedPageQueue.then(fn, fn);
+  sharedPageQueue = next.catch(() => {});
   return next;
 }
 
@@ -173,13 +128,10 @@ export default function browserExtension(pi: ExtensionAPI) {
           status: res?.status(),
           statusText: res?.statusText(),
           resourceType: req.resourceType(),
-          // Capture all headers; the renderer decides what to surface based
-          // on the caller's `verbose` / `includeHeaders` opt-in.
           requestHeaders: req.headers(),
           responseHeaders: res ? res.headers() : undefined,
         });
       } catch {
-        // request may have been aborted; ignore
       }
     });
     page.on("requestfailed", (req: Request) => {
@@ -199,19 +151,11 @@ export default function browserExtension(pi: ExtensionAPI) {
     try {
       await context?.close();
     } catch {
-      // best-effort
     }
     context = null;
     page = null;
   }
 
-  // Default-off gate. The browser tools collectively cost ~800 system-prompt
-  // tokens (snippets + guidelines), but are needed in a small minority of
-  // sessions. We keep all 8 tools registered so they appear in
-  // pi.getAllTools() and command discovery stays normal, but we strip them
-  // from the active set so their promptSnippet / promptGuidelines drop out
-  // of the system prompt. They become callable again when /browser on flips
-  // them back into the active set.
   let enabled = false;
 
   function setEnabled(on: boolean): void {
@@ -236,17 +180,6 @@ export default function browserExtension(pi: ExtensionAPI) {
     pi.appendEntry(ENABLED_ENTRY_TYPE, { on: false });
   }
 
-  // Initialize the gate on session_start. We can't call setActiveTools
-  // during the factory — the extension runtime isn't initialized yet and
-  // pi throws "Action methods cannot be called during extension loading".
-  // session_start fires after the runtime is up and after the registerTool
-  // calls below have settled, so it's the first safe point to flip the
-  // browser tools out of the active set.
-  //
-  // This handler also restores the per-session enable bit: the newest
-  // browser-enabled custom entry wins. Survives /reload (the same session
-  // replays its entries when the extension re-inits) but not /new (fresh
-  // session has no entries, so we default to off).
   pi.on("session_start", async (_event, ctx) => {
     let want = false;
     for (const entry of ctx.sessionManager.getEntries()) {
@@ -287,7 +220,7 @@ export default function browserExtension(pi: ExtensionAPI) {
       timeoutMs: Type.Optional(Type.Number()),
     }),
     async execute(_id, params) {
-      return serialize(async () => {
+      return runOneAtATimeOnSharedPage(async () => {
         const p = await ensurePage();
         const resp = await p.goto(params.url, {
           waitUntil: params.waitUntil ?? "domcontentloaded",
@@ -318,19 +251,8 @@ export default function browserExtension(pi: ExtensionAPI) {
       expression: Type.String({ description: "Expression or function source" }),
     }),
     async execute(_id, params) {
-      return serialize(async () => {
+      return runOneAtATimeOnSharedPage(async () => {
         const p = await ensurePage();
-        // Playwright's evaluate(string) treats the string as an expression.
-        // A user-written `() => foo` therefore evaluates to a function *value*
-        // rather than calling it.
-        //
-        // Previous attempt: a regex that detected arrow/function shapes and
-        // wrapped them in `(<src>)()`. That double-wrapped already-called
-        // IIFEs like `(() => 42)()` into `((() => 42)())()` → `42()` → TypeError.
-        //
-        // Robust approach: ask the page itself. Evaluate the source once,
-        // and if the result is a function, call it. This handles all three
-        // forms (plain expr, function value, IIFE) without ambiguity.
         const src = params.expression;
         const wrapped = `(() => { const __v = (${src}); return typeof __v === 'function' ? __v() : __v; })()`;
         try {
@@ -342,10 +264,6 @@ export default function browserExtension(pi: ExtensionAPI) {
           return { content: [{ type: "text", text }], details: { result } };
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
-          // Keep the success/error result shape identical so the tool's
-          // inferred return type stays a single union member — the error
-          // text already lives in `content[].text`, no need to duplicate it
-          // into details.
           return {
             content: [{ type: "text", text: `eval error: ${msg}` }],
             details: { result: undefined },
@@ -376,7 +294,7 @@ export default function browserExtension(pi: ExtensionAPI) {
       ),
     }),
     async execute(_id, params) {
-      return serialize(async () => {
+      return runOneAtATimeOnSharedPage(async () => {
         const limit = params.limit ?? 100;
         const filter = params.filter;
         const filtered = filter
@@ -432,7 +350,7 @@ export default function browserExtension(pi: ExtensionAPI) {
       ),
     }),
     async execute(_id, params) {
-      return serialize(async () => {
+      return runOneAtATimeOnSharedPage(async () => {
         let entries = netBuf.slice();
         if (params.urlFilter) {
           const needle = params.urlFilter;
@@ -478,7 +396,7 @@ export default function browserExtension(pi: ExtensionAPI) {
       value: Type.String(),
     }),
     async execute(_id, params) {
-      return serialize(async () => {
+      return runOneAtATimeOnSharedPage(async () => {
         const p = await ensurePage();
         await p.fill(params.selector, params.value);
         return {
@@ -500,7 +418,7 @@ export default function browserExtension(pi: ExtensionAPI) {
       selector: Type.String(),
     }),
     async execute(_id, params) {
-      return serialize(async () => {
+      return runOneAtATimeOnSharedPage(async () => {
         const p = await ensurePage();
         await p.click(params.selector);
         return {
@@ -522,7 +440,7 @@ export default function browserExtension(pi: ExtensionAPI) {
       fullPage: Type.Optional(Type.Boolean()),
     }),
     async execute(_id, params) {
-      return serialize(async () => {
+      return runOneAtATimeOnSharedPage(async () => {
         const p = await ensurePage();
         const dir = mkdtempSync(join(tmpdir(), "pi-browser-"));
         const file = join(dir, "screenshot.png");
@@ -543,7 +461,7 @@ export default function browserExtension(pi: ExtensionAPI) {
       "Tear down the headless browser (rarely needed; auto-cleans on session end)",
     parameters: Type.Object({}),
     async execute() {
-      return serialize(async () => {
+      return runOneAtATimeOnSharedPage(async () => {
         await teardown();
         return { content: [{ type: "text", text: "browser closed" }], details: {} };
       });
@@ -573,18 +491,10 @@ export default function browserExtension(pi: ExtensionAPI) {
         );
         return;
       }
-      // Bare /browser — status.
       const toolState = enabled ? "enabled" : "disabled (run /browser on)";
       const procState =
         page && !page.isClosed() ? `, open at ${page.url()}` : "";
       ctx.ui.notify(`browser tools: ${toolState}${procState}`, "info");
     },
   });
-
-  // Default-off gate: tools stay registered (visible in pi.getAllTools(),
-  // command discovery normal) but their promptSnippet / promptGuidelines
-  // drop out of the system prompt and they're not callable until
-  // /browser on adds them back. The actual setActiveTools call happens in
-  // the session_start handler above, because pi forbids action methods
-  // during the factory.
 }

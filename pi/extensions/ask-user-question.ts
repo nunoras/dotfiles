@@ -526,8 +526,6 @@ async function askMultiChoice(
 	});
 }
 
-// Mutex to serialize concurrent UI interactions.
-// showExtensionCustom/editor can only handle one active call at a time.
 let uiLock: Promise<void> = Promise.resolve();
 
 function withUILock<T>(fn: () => Promise<T>): Promise<T> {

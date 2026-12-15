@@ -19,16 +19,12 @@ const turndown = new TurndownService({
 	codeBlockStyle: "fenced",
 });
 
-// ── Types ────────────────────────────────────────────────────────────
-
 interface FetchResult {
 	url: string;
 	title: string;
 	content: string;
 	error: string | null;
 }
-
-// ── PDF Extraction ───────────────────────────────────────────────────
 
 function isPDF(url: string, contentType?: string): boolean {
 	if (contentType?.includes("application/pdf")) return true;
@@ -69,7 +65,6 @@ async function extractPDF(
 				.replace(/[_-]+/g, " ")
 				.trim() || "document";
 	} catch {
-		/* ignore */
 	}
 	const title = metaTitle || urlTitle;
 
@@ -107,8 +102,6 @@ async function extractPDF(
 
 	return { url, title, content: lines.join("\n"), error: null };
 }
-
-// ── RSC Content Extraction (Next.js) ─────────────────────────────────
 
 function extractRSCContent(
 	html: string,
@@ -310,8 +303,6 @@ function extractRSCContent(
 	return content.length > 100 ? { title, content } : null;
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────
-
 function isLikelyJSRendered(html: string): boolean {
 	const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
 	if (!bodyMatch) return false;
@@ -331,8 +322,6 @@ function extractHeadingTitle(text: string): string | null {
 	const cleaned = match[1].replace(/\*+/g, "").trim();
 	return cleaned || null;
 }
-
-// ── Jina Reader Fallback ─────────────────────────────────────────────
 
 async function extractWithJinaReader(
 	url: string,
@@ -370,8 +359,6 @@ async function extractWithJinaReader(
 		return null;
 	}
 }
-
-// ── Main HTTP Extraction ─────────────────────────────────────────────
 
 async function extractViaHttp(
 	url: string,
@@ -503,8 +490,6 @@ async function extractViaHttp(
 	}
 }
 
-// ── Public Fetch Function ────────────────────────────────────────────
-
 async function fetchAndExtract(
 	url: string,
 	signal?: AbortSignal,
@@ -541,8 +526,6 @@ async function fetchAndExtract(
 		error: `${httpResult.error}\n\nThe page may be JavaScript-rendered. Try:\n  • A different URL for the same content\n  • web_search to find cached/alternative versions`,
 	};
 }
-
-// ── Extension Registration ───────────────────────────────────────────
 
 export default function (pi: ExtensionAPI) {
 	pi.registerTool({

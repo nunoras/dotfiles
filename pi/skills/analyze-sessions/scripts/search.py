@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Search across pi session transcripts.
-
-Finds sessions where PATTERN matches user prompts and/or assistant text.
-Default scope is both. Use --in to restrict.
-
-Examples:
-  python3 search.py "supabase RLS"
-  python3 search.py --regex "TODO\\(.+\\)"
-  python3 search.py "global instruction" --in user --since 60d
-  python3 search.py "rate limit" --context 2 --since 30d
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -37,9 +25,7 @@ def main() -> int:
     S.add_filter_args(p, subagents_default=False)
     args = p.parse_args()
 
-    # Build a matcher
     if args.regex:
-        # Smart case
         flags = 0 if any(ch.isupper() for ch in args.pattern) else re.IGNORECASE
         try:
             rx = re.compile(args.pattern, flags)
@@ -83,7 +69,6 @@ def main() -> int:
 
 
 class _SubMatch:
-    """Tiny stand-in for re.Match so substring search can share the code path."""
     __slots__ = ("_s", "_e")
 
     def __init__(self, s: int, e: int):
@@ -130,10 +115,8 @@ def _collect(text: str, kind: str, matcher, finditer, context_lines: int,
         return []
     out = []
     lines = text.splitlines()
-    # Find which line each match falls in, dedupe by line.
     matched_lines = set()
     for mt in finditer(text):
-        # Convert offset to line number
         offset = mt.start()
         line_no = text.count("\n", 0, offset)
         matched_lines.add(line_no)

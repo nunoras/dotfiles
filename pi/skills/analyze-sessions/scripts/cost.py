@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Cost rollups across pi sessions.
-
-Examples:
-  python3 cost.py                                # last 7d, by day
-  python3 cost.py --since 30d --by project
-  python3 cost.py --since 30d --by model
-  python3 cost.py --cwd /Volumes/T7/code/blanc   # one project, all time
-  python3 cost.py --since 30d --by session --limit 10 --show-subagents
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -32,17 +22,13 @@ def main() -> int:
     p.add_argument("--show-subagents", action="store_true",
                    help="Also print a row with the subagent share for each group.")
     p.add_argument("--json", action="store_true", help="Emit JSON instead of a table.")
-    # Subagents are INCLUDED by default for cost so the totals reflect real spend.
     S.add_filter_args(p, subagents_default=True)
     args = p.parse_args()
 
-    # Default to last 7 days if no date filter given.
     if not args.since and not args.until and not args.session:
         args.since = "7d"
 
     filters = S.filters_from_args(args, subagents_default=True)
-    # For grouped views, --limit caps groups, not sessions. Drop it from the
-    # session-level filter so grouping sees every matching session.
     group_limit = args.limit if args.by != "total" else None
     if args.by != "total":
         filters.limit = None
@@ -69,16 +55,7 @@ def main() -> int:
     return 0
 
 
-# ---------------------------------------------------------------------------
-# Grouping
-# ---------------------------------------------------------------------------
-
-
 def session_keys(s: S.SessionSummary, by: str):
-    """Return the group key(s) a session contributes to, and a per-key cost
-    override. For 'model' a session can split across multiple keys, and we
-    re-scan the file to credit per-message cost. For everything else it's a
-    single key with full session cost."""
     if by == "day":
         k = (s.started_at.astimezone().strftime("%Y-%m-%d")
              if s.started_at else "unknown")
@@ -88,7 +65,6 @@ def session_keys(s: S.SessionSummary, by: str):
     elif by == "session":
         yield s.id, s.cost_total
     elif by == "model":
-        # Walk assistant messages to credit each one's cost to its model.
         per_model = defaultdict(float)
         for rec in S.iter_records(s.path):
             if rec.get("type") != "message":
@@ -100,7 +76,6 @@ def session_keys(s: S.SessionSummary, by: str):
             cost = ((m.get("usage") or {}).get("cost") or {}).get("total") or 0
             per_model[model] += float(cost)
         if not per_model and s.models:
-            # Fall back to splitting evenly across the session's models.
             share = s.cost_total / len(s.models)
             for mdl in s.models:
                 per_model[mdl] = share
@@ -131,11 +106,6 @@ def build_report(summaries, by: str) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
-# Printing
-# ---------------------------------------------------------------------------
-
-
 def print_grand_total(summaries) -> None:
     total = sum(s.cost_total for s in summaries)
     top_level = [s for s in summaries if not s.is_subagent]
@@ -161,7 +131,6 @@ def print_grouped(summaries, by: str, *, show_subagents: bool, limit) -> None:
     report = build_report(summaries, by)
     groups = report["groups"]
 
-    # Sort: day asc (chronological), session desc by cost, others desc by cost
     items = list(groups.items())
     if by == "day":
         items.sort(key=lambda kv: kv[0])
@@ -173,7 +142,6 @@ def print_grouped(summaries, by: str, *, show_subagents: bool, limit) -> None:
 
     label = {"day": "DATE", "project": "PROJECT", "model": "MODEL",
              "session": "SESSION"}[by]
-    # Compute column widths
     keycol = max(len(label), max((len(_render_key(k, by)) for k, _ in items), default=4))
     keycol = min(keycol, 70)
 

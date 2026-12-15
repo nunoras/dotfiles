@@ -3,17 +3,6 @@ import { Type } from "typebox";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-/**
- * Google Image Search Extension
- *
- * Registers a `google_image_search` tool that uses the Google Custom Search
- * JSON API to search for images and return structured metadata including
- * inline thumbnails for visual selection.
- *
- * Credentials: auth.json in this extension directory with
- * { "google_search_api_key": "...", "google_cse_id": "..." }
- */
-
 const EXT_DIR = path.dirname(new URL(import.meta.url).pathname);
 const AUTH_PATH = path.join(EXT_DIR, "auth.json");
 
@@ -75,10 +64,8 @@ export default function activate(pi: ExtensionAPI) {
 					};
 				}
 
-				// Fetch all thumbnails in parallel
 				const thumbnails = await fetchThumbnails(results);
 
-				// Build interleaved image + text content blocks
 				const content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }> = [];
 				for (let i = 0; i < results.length; i++) {
 					const r = results[i];

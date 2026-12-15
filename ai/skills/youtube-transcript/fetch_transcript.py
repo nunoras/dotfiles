@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Fetch a YouTube video's title and transcript via yt-dlp.
-
-Prefers manual English captions, falls back to auto-generated. Uses yt-dlp
-itself to download the caption file so we don't have to deal with SSL/cert
-issues from a bare urllib request.
-"""
 import sys
 import os
 import glob
@@ -34,25 +28,20 @@ def get_metadata(url):
 
 
 def pick_english_lang(info):
-    """Return (lang_code, is_auto) for the best English caption track, or None."""
     subs = info.get("subtitles") or {}
     auto = info.get("automatic_captions") or {}
 
     preferred = ["en", "en-US", "en-GB"]
 
-    # 1. Manual, preferred order
     for lang in preferred:
         if lang in subs:
             return lang, False
-    # 2. Any manual en*
     for lang in subs:
         if lang.startswith("en"):
             return lang, False
-    # 3. Auto, preferred order
     for lang in preferred:
         if lang in auto:
             return lang, True
-    # 4. Any auto en*
     for lang in auto:
         if lang.startswith("en"):
             return lang, True
@@ -60,7 +49,6 @@ def pick_english_lang(info):
 
 
 def download_subtitle(url, lang, is_auto, outdir):
-    """Use yt-dlp to download the json3 subtitle file. Returns the file path."""
     cmd = [
         "yt-dlp",
         "--skip-download",
