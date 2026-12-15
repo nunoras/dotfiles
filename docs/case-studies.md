@@ -135,7 +135,7 @@ Agents can run a production migration when the guardrails are in the ticket and 
 Users already work in ChatGPT and Claude, and the business side has steps that repeat.
 
 **What I built.**
-- A remote MCP server, so ChatGPT and Claude users can use the product from the AI tools they already use.
+- A remote MCP server, so ChatGPT and Claude users can use FellowStitch, a cross-stitch pattern app, from the AI tools they already use.
   It has OAuth 2.1, personal access tokens and an `llms.txt`.
   Row-level security in the database stops a token from going around the MCP layer.
 - An admin MCP server with a confirmation step at each stage, and a `pm` CLI that covers every admin-panel action, so agents can run the business side.
@@ -150,7 +150,7 @@ I log the first machine output and the final edited version, measure each change
 A replay scoreboard on real data and a written ship rule decide when an automation is good enough.
 
 **Result.**
-Users can reach the product from ChatGPT and Claude, and agents can do every admin-panel action through the `pm` CLI.
+Users can reach FellowStitch from ChatGPT and Claude, and agents can do every admin-panel action through the `pm` CLI.
 The pipeline runs overnight, and I approve its output before anything goes public.
 
 **What I learned.**

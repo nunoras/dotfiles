@@ -60,7 +60,7 @@ Details are in [docs/case-studies.md](docs/case-studies.md).
 - A pre-registered, blinded ablation cut the agent instructions in a production repo from about 1.2 MB in 121 files to about 117 KB in 21 files.
 - A change that cut token cost per item by 44.5% failed the blind quality bar, so it did not ship as is.
 - Agents moved hosting from Vercel to Cloudflare Workers in five tickets, with no live-setting changes and no production writes until I gave an explicit go.
-- A remote MCP server lets users reach the product from ChatGPT and Claude, the AI tools they already use.
+- A remote MCP server lets users reach FellowStitch, a cross-stitch pattern app, from ChatGPT and Claude, the AI tools they already use.
 
 ## Bringing this to a team
 
