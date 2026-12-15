@@ -1,38 +1,19 @@
-/**
- * YouTube Search Extension
- *
- * Registers a `youtube_search` tool that uses yt-dlp to search YouTube
- * and return structured video metadata.
- *
- * Requirements: yt-dlp must be installed and in PATH.
- *   brew install yt-dlp   OR   pip install yt-dlp
- *
- * Placement: ~/.pi/agent/extensions/youtube-search/index.ts
- * Auto-discovered as a global extension in all pi sessions.
- */
-
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import { StringEnum } from "@mariozechner/pi-ai";
 import { Type } from "typebox";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-/** Subset of fields we care about from a yt-dlp JSON line */
 interface YtDlpVideo {
 	id?: string;
 	webpage_url?: string;
 	title?: string;
 	duration?: number;
 	view_count?: number;
-	upload_date?: string; // YYYYMMDD
+	upload_date?: string;
 	channel?: string;
 	uploader?: string;
 	thumbnail?: string;
 }
 
-/** Structured result returned to the LLM */
 interface VideoResult {
 	url: string;
 	title: string;
@@ -44,13 +25,6 @@ interface VideoResult {
 	thumbnail: string;
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Format duration in seconds as M:SS (< 1 hour) or H:MM:SS (≥ 1 hour).
- */
 function formatDuration(seconds: number): string {
 	if (!isFinite(seconds) || seconds < 0) return "?:??";
 	const h = Math.floor(seconds / 3600);
@@ -62,19 +36,11 @@ function formatDuration(seconds: number): string {
 	return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-/**
- * Reformat a yt-dlp upload_date string (YYYYMMDD) to ISO-style YYYY-MM-DD.
- * Returns the raw string unchanged if it is not exactly 8 characters.
- */
 function reformatDate(raw: string): string {
 	if (raw.length !== 8) return raw;
 	return `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
 }
 
-/**
- * Compute a cutoff upload_date string in YYYYMMDD format.
- * Videos uploaded before this date are excluded when upload_date filtering is active.
- */
 function getCutoffDateRaw(filter: "day" | "week" | "month" | "year"): string {
 	const daysAgo = { day: 1, week: 7, month: 30, year: 365 }[filter];
 	const cutoff = new Date();
@@ -85,9 +51,6 @@ function getCutoffDateRaw(filter: "day" | "week" | "month" | "year"): string {
 	return `${y}${m}${d}`;
 }
 
-/**
- * Map a raw yt-dlp JSON object to our clean VideoResult shape.
- */
 function mapVideo(raw: YtDlpVideo): VideoResult {
 	const id = raw.id ?? "";
 	const url = raw.webpage_url ?? (id ? `https://www.youtube.com/watch?v=${id}` : "");
@@ -106,9 +69,6 @@ function mapVideo(raw: YtDlpVideo): VideoResult {
 	};
 }
 
-/**
- * Build a human-readable text summary of results for the LLM message.
- */
 function buildSummary(results: VideoResult[], query: string): string {
 	if (results.length === 0) return `No results found for "${query}".`;
 
@@ -124,10 +84,6 @@ function buildSummary(results: VideoResult[], query: string): string {
 
 	return lines.join("\n\n");
 }
-
-// ---------------------------------------------------------------------------
-// Extension entry point
-// ---------------------------------------------------------------------------
 
 export default function (pi: ExtensionAPI) {
 	pi.registerTool({
@@ -175,14 +131,12 @@ export default function (pi: ExtensionAPI) {
 		}),
 
 		async execute(_toolCallId, params, signal, onUpdate, _ctx) {
-			// Unpack and normalise parameters
 			const query = params.query as string;
 			const maxResults = Math.round(Math.min(Math.max((params.max_results as number | undefined) ?? 5, 1), 20));
 			const minDuration = params.min_duration as number | undefined;
 			const maxDuration = params.max_duration as number | undefined;
 			const uploadDateFilter = params.upload_date as "day" | "week" | "month" | "year" | undefined;
 
-			// Stream an early progress update so the user sees activity
 			onUpdate?.({
 				content: [
 					{
@@ -192,9 +146,6 @@ export default function (pi: ExtensionAPI) {
 				],
 			});
 
-			// ---------------------------------------------------------------
-			// Run yt-dlp
-			// ---------------------------------------------------------------
 			const searchTarget = `ytsearch${maxResults}:${query}`;
 			const args = ["--dump-json", "--no-download", searchTarget];
 
@@ -219,14 +170,10 @@ export default function (pi: ExtensionAPI) {
 				throw new Error(`yt-dlp execution failed: ${msg}`);
 			}
 
-			// Handle signal/timeout kill
 			if (execResult.killed) {
 				throw new Error("yt-dlp was killed (timed out or aborted). Try a more specific query or fewer results.");
 			}
 
-			// ---------------------------------------------------------------
-			// Parse JSON output
-			// ---------------------------------------------------------------
 			const stdout = (execResult.stdout ?? "").trim();
 
 			if (!stdout) {
@@ -245,7 +192,6 @@ export default function (pi: ExtensionAPI) {
 				};
 			}
 
-			// Each line is an independent JSON object
 			const rawLines = stdout.split("\n").filter((l) => l.trim().startsWith("{"));
 			const videos: VideoResult[] = [];
 
@@ -254,13 +200,9 @@ export default function (pi: ExtensionAPI) {
 					const raw = JSON.parse(line) as YtDlpVideo;
 					videos.push(mapVideo(raw));
 				} catch {
-					// Skip malformed / non-JSON lines silently
 				}
 			}
 
-			// ---------------------------------------------------------------
-			// Client-side filtering
-			// ---------------------------------------------------------------
 			let filtered = videos;
 
 			if (minDuration !== undefined) {
@@ -279,9 +221,6 @@ export default function (pi: ExtensionAPI) {
 				});
 			}
 
-			// ---------------------------------------------------------------
-			// Build response
-			// ---------------------------------------------------------------
 			if (filtered.length === 0) {
 				const msg =
 					videos.length > 0

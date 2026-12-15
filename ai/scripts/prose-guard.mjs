@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 
 const PUBLISHING_COMMAND =
-  /\b(gh\s+(pr|issue)\s+(create|edit|comment|review)|git\s+commit|agni\s+(project\s+(propose|answer)|worker\s+(submit|ask)))\b/;
+  /\b(gh\s+(pr|issue)\s+(create|edit|comment|review)|git\s+commit)\b/;
 const FILE_FLAGS = new Set(["--body-file", "-F", "--file", "--description"]);
 const EM_DASH = "\u2014";
 const EMOJI = /(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}/u;

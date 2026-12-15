@@ -1,7 +1,3 @@
-/**
- * Safe bash extension for worker subagent.
- * Wraps the built-in bash tool with dangerous command blocking.
- */
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import { createBashTool } from "@mariozechner/pi-coding-agent";
 import { Type } from "typebox";

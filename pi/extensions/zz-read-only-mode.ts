@@ -1,18 +1,3 @@
-/**
- * Read-only mode for pi.
- *
- * Usage:
- *   /read-only        -> toggle
- *   /read-only on     -> enable
- *   /read-only off    -> disable
- *   /read-only status -> show current state
- *
- * Notes:
- * - Hard-enforces a tiny tool allowlist: read, grep, find, ls
- * - Blocks every other tool call while enabled
- * - Re-registers the allowed tools with the built-in read-only implementations
- * - State is in-memory only and resets when pi restarts/reloads
- */
 import type { ExtensionAPI, ExtensionContext } from "@mariozechner/pi-coding-agent";
 import { createFindTool, createGrepTool, createLsTool, createReadTool } from "@mariozechner/pi-coding-agent";
 

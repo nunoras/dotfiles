@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""Dump user prompts across pi sessions for pattern analysis.
-
-By default returns markdown grouped by project (cwd), newest first, with one
-section per session containing each user prompt in that session.
-
-Prompts longer than --max-chars are dropped (they're almost always pasted
-context, not actual prompting), so the output is suitable for handing to a
-model that's looking for prompting patterns.
-
-Examples:
-  python3 prompts.py --since 30d
-  python3 prompts.py --since 7d --max-chars 1500 --format jsonl
-  python3 prompts.py --cwd /Volumes/T7/code/blanc --since 30d
-  python3 prompts.py --grep "global instruction"
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -33,16 +17,13 @@ def main() -> int:
                    help="Drop prompts longer than this (default: 2000). 0 = no limit.")
     p.add_argument("--min-chars", type=int, default=1,
                    help="Drop prompts shorter than this (default: 1).")
-    # Subagents OFF by default: their "user" messages are agent-authored task
-    # descriptions, not your prompts.
     S.add_filter_args(p, subagents_default=False)
     args = p.parse_args()
 
     filters = S.filters_from_args(args, subagents_default=False)
     summaries = S.load_summaries(filters)
 
-    # Re-scan each matching session and collect its user prompts.
-    sess_prompts = []  # list of (summary, [prompts])
+    sess_prompts = []
     total_prompts = 0
     for s in summaries:
         prompts = _collect_prompts(s.path, args.max_chars, args.min_chars)
@@ -73,8 +54,6 @@ def main() -> int:
 
 
 def _collect_prompts(path, max_chars: int, min_chars: int):
-    """Walk the session JSONL and return [(timestamp_ms, text), ...] for user
-    messages within the length window."""
     out = []
     for rec in S.iter_records(path):
         if rec.get("type") != "message":
@@ -107,8 +86,6 @@ def _extract_text(content) -> str:
 
 
 def _render_markdown(sess_prompts, total_prompts: int) -> None:
-    # Group by project (cwd), newest first within each group, project order by
-    # most recent session.
     by_proj = defaultdict(list)
     for s, prompts in sess_prompts:
         by_proj[s.cwd or "?"].append((s, prompts))
@@ -126,7 +103,6 @@ def _render_markdown(sess_prompts, total_prompts: int) -> None:
     for proj in proj_order:
         print(f"## {proj}")
         print()
-        # newest session first
         for s, prompts in sorted(by_proj[proj],
                                  key=lambda x: x[0].started_at or 0,
                                  reverse=True):
@@ -134,7 +110,6 @@ def _render_markdown(sess_prompts, total_prompts: int) -> None:
                   f"·  {len(prompts)} prompt{'s' if len(prompts) != 1 else ''}")
             print()
             for _, text in prompts:
-                # Indent as blockquote to keep prompts visually distinct.
                 for line in text.splitlines() or [""]:
                     print(f"> {line}")
                 print()

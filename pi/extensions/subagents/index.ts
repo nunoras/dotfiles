@@ -1,9 +1,3 @@
-/**
- * Minimal subagents extension.
- *
- * Registers a single `subagent` tool with three agents: scout, researcher, worker.
- * Supports single and parallel execution. Output is verbal only (no file handoff).
- */
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -12,8 +6,6 @@ import type { ExtensionAPI, ExtensionContext } from "@mariozechner/pi-coding-age
 import { getMarkdownTheme, parseFrontmatter, truncateHead, withFileMutationQueue, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@mariozechner/pi-coding-agent";
 import { Container, Markdown, Spacer, Text, visibleWidth } from "@mariozechner/pi-tui";
 import { Type } from "typebox";
-
-// ── Types ──────────────────────────────────────────────────────────────
 
 export interface AgentConfig {
 	name: string;
@@ -58,8 +50,6 @@ interface Details {
 	results: AgentResult[];
 }
 
-// ── Config ─────────────────────────────────────────────────────────────
-
 interface ExtensionConfig {
 	maxConcurrency?: number;
 }
@@ -79,10 +69,8 @@ function loadConfig(): ExtensionConfig {
 	return {};
 }
 
-// Built-in tools that pi provides natively (no extension needed)
 const BUILTIN_TOOLS = new Set(["read", "write", "edit", "bash", "grep", "find", "ls"]);
 
-// Custom tools that require loading an extension into the subagent process
 const EXT_BASE = path.join(process.env.HOME || "~", ".pi", "agent", "extensions");
 const CUSTOM_TOOL_EXTENSIONS: Record<string, string> = {
 	web_search: path.join(EXT_BASE, "web-search", "index.ts"),
@@ -92,8 +80,6 @@ const CUSTOM_TOOL_EXTENSIONS: Record<string, string> = {
 	youtube_search: path.join(EXT_BASE, "youtube-search", "index.ts"),
 	google_image_search: path.join(EXT_BASE, "google-image-search", "index.ts"),
 };
-
-// ── Agent Discovery & Registration ────────────────────────────────────
 
 let agents: AgentConfig[] = [];
 
@@ -108,9 +94,11 @@ export function unregisterAgent(name: string): void {
 	agents = agents.filter((a) => a.name !== name);
 }
 
-// Expose registration functions globally so other extensions loaded via jiti
-// (which creates separate module instances) can access the shared agents array.
-(globalThis as any).__pi_subagents = { registerAgent, unregisterAgent };
+function shareWithExtensionsInOtherJitiModuleInstances(api: { registerAgent: typeof registerAgent; unregisterAgent: typeof unregisterAgent }): void {
+	(globalThis as any).__pi_subagents = api;
+}
+
+shareWithExtensionsInOtherJitiModuleInstances({ registerAgent, unregisterAgent });
 
 function loadAgents(): AgentConfig[] {
 	const agents: AgentConfig[] = [];
@@ -137,10 +125,7 @@ function loadAgents(): AgentConfig[] {
 	return agents;
 }
 
-// ── Pi Binary Resolution ──────────────────────────────────────────────
-
 function resolvePiBinary(): { command: string; baseArgs: string[] } {
-	// Resolve the pi entry point from process.argv[1]
 	const entry = process.argv[1];
 	if (entry) {
 		try {
@@ -152,8 +137,6 @@ function resolvePiBinary(): { command: string; baseArgs: string[] } {
 	}
 	return { command: "pi", baseArgs: [] };
 }
-
-// ── Formatting Utilities ──────────────────────────────────────────────
 
 function formatTokens(n: number): string {
 	return n < 1000 ? String(n) : n < 10000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n / 1000)}k`;
@@ -195,12 +178,10 @@ function formatToolPreview(name: string, args: Record<string, unknown>): string 
 
 function truncLine(text: string, maxWidth: number): string {
 	if (visibleWidth(text) <= maxWidth) return text;
-	// Simple truncation - strip to fit
 	let result = "";
 	let width = 0;
 	for (let i = 0; i < text.length; i++) {
 		const ch = text[i];
-		// Skip ANSI escape sequences
 		if (ch === "\x1b") {
 			const match = text.slice(i).match(/^\x1b\[[0-9;]*m/);
 			if (match) {
@@ -218,8 +199,6 @@ function truncLine(text: string, maxWidth: number): string {
 	return result;
 }
 
-// ── Subagent Execution ────────────────────────────────────────────────
-
 async function buildPiArgs(
 	agent: AgentConfig,
 	task: string,
@@ -228,7 +207,6 @@ async function buildPiArgs(
 	const piBin = resolvePiBinary();
 	const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "pi-sub-"));
 
-	// Write system prompt to temp file
 	const promptPath = path.join(tempDir, `${agent.name}.md`);
 	await withFileMutationQueue(promptPath, async () => {
 		await fs.promises.writeFile(promptPath, agent.systemPrompt, { encoding: "utf-8", mode: 0o600 });
@@ -236,7 +214,6 @@ async function buildPiArgs(
 
 	const args = [...piBin.baseArgs, "--mode", "json", "-p", "--no-session", "--no-skills"];
 
-	// Separate builtin tools from custom tools
 	const builtinTools: string[] = [];
 	const extensionPaths = new Set<string>();
 
@@ -248,13 +225,11 @@ async function buildPiArgs(
 		}
 	}
 
-	// Use --no-extensions then add only what we need
 	args.push("--no-extensions");
 
 	if (builtinTools.length > 0) {
 		args.push("--tools", builtinTools.join(","));
 	} else {
-		// No builtin tools needed — disable defaults so only extension tools are available
 		args.push("--no-tools");
 	}
 
@@ -265,7 +240,6 @@ async function buildPiArgs(
 	args.push("--model", agent.model);
 	args.push("--append-system-prompt", promptPath);
 
-	// Handle long tasks by writing to file
 	const TASK_LIMIT = 8000;
 	if (task.length > TASK_LIMIT) {
 		const taskPath = path.join(tempDir, "task.md");
@@ -368,7 +342,6 @@ async function runSubagent(
 							tool: progress.currentTool,
 							args: progress.currentToolArgs || "",
 						});
-						// Keep last 20
 						if (progress.recentTools.length > 20) {
 							progress.recentTools.splice(0, progress.recentTools.length - 20);
 						}
@@ -400,7 +373,6 @@ async function runSubagent(
 						const text = extractTextFromContent(evt.message.content);
 						if (text) {
 							result.output = text;
-							// Extract just the prose "thinking" text — skip code blocks
 							const proseLines: string[] = [];
 							let inCodeBlock = false;
 							for (const line of text.split("\n")) {
@@ -421,7 +393,6 @@ async function runSubagent(
 					fireUpdate();
 				}
 			} catch {
-				// Non-JSON lines are expected
 			}
 		};
 
@@ -456,7 +427,6 @@ async function runSubagent(
 		}
 	});
 
-	// Cleanup temp dir
 	try {
 		fs.rmSync(tempDir, { recursive: true, force: true });
 	} catch {}
@@ -466,7 +436,6 @@ async function runSubagent(
 	progress.durationMs = Date.now() - startTime;
 	if (progress.error) result.output = result.output || `Error: ${progress.error}`;
 
-	// Truncate output if very large
 	if (result.output.length > DEFAULT_MAX_BYTES) {
 		const trunc = truncateHead(result.output, { maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES });
 		result.output = trunc.content;
@@ -477,8 +446,6 @@ async function runSubagent(
 
 	return result;
 }
-
-// ── Throttle ──────────────────────────────────────────────────────────
 
 function throttle<T extends (...args: any[]) => void>(fn: T, ms: number): T {
 	let lastCall = 0;
@@ -500,8 +467,6 @@ function throttle<T extends (...args: any[]) => void>(fn: T, ms: number): T {
 	}) as T;
 }
 
-// ── Parallel Execution with Concurrency Limit ─────────────────────────
-
 async function mapConcurrent<T, R>(
 	items: T[],
 	concurrency: number,
@@ -522,8 +487,6 @@ async function mapConcurrent<T, R>(
 	return results;
 }
 
-// ── Rendering ─────────────────────────────────────────────────────────
-
 type Theme = ExtensionContext["ui"]["theme"];
 type Component = ReturnType<typeof Text.prototype.render> extends string[] ? Text : any;
 
@@ -542,7 +505,6 @@ function renderAgentProgress(
 	const isRunning = prog.status === "running";
 	const isPending = prog.status === "pending";
 
-	// Header: icon + agent + stats (always one line, truncated)
 	const icon = isRunning
 		? theme.fg("warning", "⟳")
 		: isPending
@@ -559,19 +521,15 @@ function renderAgentProgress(
 		),
 	);
 
-	// Task
 	if (expanded) {
-		// Full task, Text wraps naturally
 		c.addChild(new Text(theme.fg("dim", `Task: ${r.task}`), 0, 0));
 	} else {
-		// Truncate to one line
 		const flat = r.task.replace(/\n/g, " ");
 		c.addChild(
 			new Text(truncLine(theme.fg("dim", `Task: ${flat}`), w), 0, 0),
 		);
 	}
 
-	// Current tool (running state)
 	if (isRunning && prog.currentTool) {
 		const toolLine = prog.currentToolArgs
 			? `${prog.currentTool}: ${prog.currentToolArgs}`
@@ -583,7 +541,6 @@ function renderAgentProgress(
 		}
 	}
 
-	// Recent tools (always all)
 	const toolsToShow = prog.recentTools;
 	for (const t of toolsToShow) {
 		const line = `  ${t.tool}: ${t.args}`;
@@ -594,7 +551,6 @@ function renderAgentProgress(
 		}
 	}
 
-	// Latest assistant message — the prose "thinking" text, always visible
 	if (prog.lastMessage) {
 		c.addChild(new Spacer(1));
 		if (expanded) {
@@ -604,14 +560,12 @@ function renderAgentProgress(
 		}
 	}
 
-	// Expanded: full final output
 	if (!isRunning && r.output && expanded) {
 		c.addChild(new Spacer(1));
 		const mdTheme = getMarkdownTheme();
 		c.addChild(new Markdown(r.output, 0, 0, mdTheme));
 	}
 
-	// Usage breakdown
 	c.addChild(new Spacer(1));
 	const usageParts: string[] = [];
 	if (r.usage.turns) usageParts.push(`${r.usage.turns} turn${r.usage.turns > 1 ? "s" : ""}`);
@@ -625,7 +579,6 @@ function renderAgentProgress(
 	}
 	
 
-	// Error
 	if (prog.error) {
 		if (expanded) {
 			c.addChild(new Text(theme.fg("error", `Error: ${prog.error}`), 0, 0));
@@ -636,8 +589,6 @@ function renderAgentProgress(
 
 	return c;
 }
-
-// ── Extension ─────────────────────────────────────────────────────────
 
 export default function (pi: ExtensionAPI) {
 	const config = loadConfig();
@@ -677,12 +628,9 @@ export default function (pi: ExtensionAPI) {
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
 			const cwd = ctx.cwd;
 
-			// Validate mode
 			if (params.tasks && params.tasks.length > 0) {
-				// ── Parallel mode ──
 				const taskList = params.tasks;
 
-				// Validate all agents
 				const available = agents.map((a) => a.name).join(", ") || "none";
 				for (const t of taskList) {
 					if (!agents.find((a) => a.name === t.agent)) {
@@ -692,7 +640,6 @@ export default function (pi: ExtensionAPI) {
 
 				const allResults: AgentResult[] = [];
 
-				// Initialize all result slots as pending
 				for (let i = 0; i < taskList.length; i++) {
 					allResults[i] = {
 						agent: taskList[i].agent,
@@ -723,14 +670,12 @@ export default function (pi: ExtensionAPI) {
 						fireParallelUpdate();
 					});
 
-					// Update allResults with the completed result so the UI reflects it immediately
 					allResults[idx] = result;
 					flushParallelUpdate();
 
 					return result;
 				});
 
-				// Build final output text
 				const outputParts = results.map((r) => {
 					const header = `## ${r.agent}${r.exitCode !== 0 ? " (FAILED)" : ""}`;
 					return `${header}\n\n${r.output || "(no output)"}`;
@@ -741,7 +686,6 @@ export default function (pi: ExtensionAPI) {
 					details: { mode: "parallel" as const, results },
 				};
 			} else if (params.agent && params.task) {
-				// ── Single mode ──
 				const agent = agents.find((a) => a.name === params.agent);
 				if (!agent) {
 					const available = agents.map((a) => a.name).join(", ") || "none";
@@ -776,7 +720,6 @@ export default function (pi: ExtensionAPI) {
 			}
 		},
 
-		// ── Render: tool call header ──
 		renderCall(args, theme, _context) {
 			if (args.tasks && args.tasks.length > 0) {
 				const agentNames = args.tasks.map((t: any) => t.agent).join(", ");
@@ -797,7 +740,6 @@ export default function (pi: ExtensionAPI) {
 			return new Text(theme.fg("toolTitle", theme.bold("subagent")), 0, 0);
 		},
 
-		// ── Render: result ──
 		renderResult(result, options, theme, context) {
 			const details = result.details as Details | undefined;
 			if (!details?.results?.length) {
@@ -811,7 +753,6 @@ export default function (pi: ExtensionAPI) {
 			const c = new Container();
 
 			if (details.mode === "parallel") {
-				// Parallel summary header
 				const ok = details.results.filter((r) => r.exitCode === 0).length;
 				const running = details.results.filter((r) => r.progress?.status === "running").length;
 				const totalIcon = running > 0
@@ -839,7 +780,6 @@ export default function (pi: ExtensionAPI) {
 					if (i < details.results.length - 1) c.addChild(new Spacer(1));
 				}
 			} else {
-				// Single agent
 				const r = details.results[0];
 				c.addChild(renderAgentProgress(r, theme, expanded, w));
 			}

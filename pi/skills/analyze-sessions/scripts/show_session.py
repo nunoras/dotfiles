@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""Render a single pi session as readable markdown.
-
-Picks a session via --session ID/prefix, --latest, or applies the standard
-filters and renders the most recent match. Long tool outputs and assistant
-content are truncated so the output stays digestible.
-
-Examples:
-  python3 show_session.py --latest
-  python3 show_session.py --session 019e475b
-  python3 show_session.py --cwd /Volumes/T7/code/blanc --latest
-  python3 show_session.py --session 019e475b --max-tool-output 4000
-  python3 show_session.py --latest --include-subagents-content
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -37,9 +23,6 @@ def main() -> int:
     p.add_argument("--include-subagents-content", action="store_true",
                    help="After the main transcript, also append each subagent's "
                         "transcript inline (can be long).")
-    # show_session generally targets a single top-level session. Subagents are
-    # off in the *picker* by default; --include-subagents-content controls
-    # whether nested transcripts get appended below.
     S.add_filter_args(p, subagents_default=False)
     args = p.parse_args()
 
@@ -50,7 +33,7 @@ def main() -> int:
         S.stderr("No matching session.")
         return 1
 
-    target = summaries[0]  # newest first
+    target = summaries[0]
     if not args.latest and not args.session and len(summaries) > 1:
         S.stderr(f"# {len(summaries)} sessions matched; rendering newest "
                  f"({target.short_id}). Use --session to pick another, or --latest "
@@ -71,11 +54,6 @@ def main() -> int:
     return 0
 
 
-# ---------------------------------------------------------------------------
-# Subagent discovery
-# ---------------------------------------------------------------------------
-
-
 def _find_subagents(parent_id: str) -> list:
     out = []
     for path in S.iter_session_files(include_subagents=True):
@@ -89,13 +67,7 @@ def _find_subagents(parent_id: str) -> list:
     return out
 
 
-# ---------------------------------------------------------------------------
-# Rendering
-# ---------------------------------------------------------------------------
-
-
 def _render(s: S.SessionSummary, args) -> None:
-    # Header block
     print(f"# Session {s.short_id}")
     print()
     print(f"- **cwd**: `{s.cwd}`")
@@ -118,7 +90,6 @@ def _render(s: S.SessionSummary, args) -> None:
     print("---")
     print()
 
-    # Conversation
     last_model = None
     for rec in S.iter_records(s.path):
         t = rec.get("type")
@@ -194,7 +165,6 @@ def _render_tool_result(m: dict, ts: str, max_chars: int) -> None:
     print(f"### ↳ {name}{badge}  ·  {ts}")
     print()
     if text:
-        # Use a fenced block to preserve indentation.
         print("```")
         print(text)
         print("```")
@@ -224,7 +194,6 @@ def _summarize_tool_args(arguments) -> str:
     if arguments is None:
         return ""
     if isinstance(arguments, dict):
-        # Show first 2-3 args, truncated
         parts = []
         for i, (k, v) in enumerate(arguments.items()):
             if i >= 3:
