@@ -9,7 +9,6 @@ If the work is small but the design is unclear, use `grilling` instead of a spec
 
 ## Big work goes to T3 Code threads
 
-Agni is retired.
 Big work runs as T3 Code threads, each following `full-send`.
 
 The flow:
@@ -44,11 +43,13 @@ A trivial tweak that needs no PR stays in the session.
 
 ## tstack
 
-The tstack skills live in `ai/skills` and trigger from plain text, such as "full send", "full stop", "council", "sol loop", "take over" and "babysit".
+tstack is my own skill set, kept in `ai/skills`.
+The skills trigger from plain text, such as "full send", "full stop", "council", "sol loop", "take over" and "babysit".
 
 - To watch a PR, use `babysit-pr`, not `pstack:babysit`.
 - To open a PR, use `file-pr`, not `mattpocock-skills:pr`.
 - The council members are Claude Opus, GPT Sol and Grok, each at high effort.
+  When a member's lane is down, run the others and say which lane dropped.
 - To sketch a screen, section, layout or interaction, or to show me design options I can see, use the `sketch` skill, in every repo.
   Never send loose HTML files or screenshots instead.
 
@@ -59,9 +60,12 @@ Linux machines use bash.
 On Linux, `grep` is ugrep.
 Wait with a tool's own wait flag (`gh pr checks --watch`) or a background command, never a sleep loop.
 On Windows, give Node, Python and other non-bash tools a `cygpath -w` path or a `mktemp` path, never a literal `/tmp/...`.
-Git Bash maps `/tmp` to `%TEMP%`, but Node and Python read it as `C:	mp`.
+Git Bash maps `/tmp` to `%TEMP%`, but Node and Python read it as `C:\tmp`.
 `pkill -f` matches the calling shell's own command line; write the pattern as `'[p]attern'`.
-GitHub Actions on my personal account stops when the free minutes run out and starts again each month; I will not pay for more.
+Machines have roles.
+The Windows desktop is for development.
+Scheduled jobs, long-running services and dashboards run on the always-on Linux machine (Omarchy).
+CI on my personal repos runs on the free GitHub Actions quota.
 A check that did not start for billing or spending-limit reasons is not a failure and not a task for me: do not report it, do not ask me to fix it, and do not stop on it.
 
 ## Verification
@@ -71,6 +75,11 @@ Run checks appropriate to the changed behavior.
 Report what you ran, what passed or failed, and what remains unverified.
 Distinguish your verification from results reported by another agent.
 A passing test suite does not establish that an untested user flow works.
+A new test or probe must fail when you run it on the code without your fix.
+Check user-facing UI at phone width as well as desktop width.
+For finished work, show me the rendered result, such as a screenshot, a rendered email or a live page, not a description of it.
+A judge or scorer is never the agent that built the work.
+When a failure comes back, add a test, lint or check that catches it, not more prose.
 
 For bug fixes, attempt to reproduce the failure through the affected user flow before editing.
 If reproduction is unavailable, state the limitation and use the closest available evidence.
@@ -87,6 +96,11 @@ Never discard work to obtain a clean checkout.
 Never manually modify files marked as auto-generated; update their source or generator and regenerate them.
 Continue authorized, reversible work without repeated confirmation.
 Ask before destructive actions or external commitments unless already authorized.
+Paid credits and metered services are off by default; use them only when I grant them for the task.
+Customer-facing and public actions, such as store listings, social posts and customer messages, wait for my approval.
+Work that spans several PRs merges into an integration branch, and reaches the shared branch only when it is complete.
+When I correct one instance, apply the correction to its siblings too.
+On long runs, report progress before I have to ask.
 
 When making technical decisions, prefer quality, simplicity, robustness, and long-term maintainability over development speed.
 When writing commit messages, never auto-add your agent name as co-author.

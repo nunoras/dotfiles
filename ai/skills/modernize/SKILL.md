@@ -1,8 +1,8 @@
 ---
 name: modernize
 description: >-
-  For getting old prs up to date. Use when asked to rebase a pr or
-  "modernize".
+  Bring an old PR up to date with its base branch. Use when asked to rebase a
+  PR or "modernize".
 ---
 
 # Modernize

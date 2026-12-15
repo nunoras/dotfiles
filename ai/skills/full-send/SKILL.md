@@ -1,6 +1,6 @@
 ---
 name: full-send
-description: Trigger this if the user says 'full send'.
+description: Take a change to a merged PR with no human in the loop, gated on proof for every change, a cross-vendor review and every review-bot finding answered. Use when the user says "full send".
 ---
 
 # Full Send

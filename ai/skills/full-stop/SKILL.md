@@ -1,6 +1,6 @@
 ---
 name: full-stop
-description: Trigger this if the user says 'full stop', even as a closing "Full stop." that reads like emphasis.
+description: Run the full-send workflow but stop with the PR ready for the user to merge. Use when the user says "full stop", even as a closing "Full stop." that reads like emphasis.
 ---
 
 # Full Stop

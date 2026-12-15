@@ -1,6 +1,6 @@
 ---
 name: sol-loop
-description: Use when the user says "sol loop".
+description: Review a change in a loop with GPT Sol as the only reviewer, with a capped round budget and a ledger of open findings. Use when the user says "sol loop".
 ---
 
 # sol-loop
