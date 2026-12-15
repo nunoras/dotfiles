@@ -334,6 +334,8 @@ New-RepoSymlink "$HOME\Documents\PowerShell\Microsoft.PowerShell_profile.ps1" `
 New-RepoSymlink "$HOME\Documents\PowerShell\theme.omp.json" `
                 "$RepoRoot\shell\theme.omp.json"
 
+New-RepoSymlink "$HOME\.codex\AGENTS.md"      "$RepoRoot\ai\AGENTS.md"
+
 # Pi -- settings, extensions, and skills are canonical in this repo.
 # AGENTS.md is shared with Claude (same canonical file).
 New-RepoSymlink "$HOME\.pi\agent\AGENTS.md"    "$RepoRoot\ai\AGENTS.md"
@@ -344,6 +346,7 @@ New-RepoSymlink "$HOME\.pi\agent\skills"        "$RepoRoot\pi\skills"
 Remove-DanglingRepoLinks @(
     "$HOME\.claude",
     "$HOME\.claude\hooks",
+    "$HOME\.codex",
     "$HOME\.pi\agent",
     "$HOME\Documents\PowerShell",
     "$env:APPDATA\Zed"

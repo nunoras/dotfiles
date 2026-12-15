@@ -7,7 +7,7 @@ dry_run=false
 
 usage() {
   echo "usage: ./install.sh [--dry-run]"
-  echo "Links this repo's configs into ~/.claude, ~/.pi/agent and ~/.agents/skills."
+  echo "Links this repo's configs into ~/.claude, ~/.codex, ~/.pi/agent and ~/.agents/skills."
 }
 
 for arg in "$@"; do
@@ -123,12 +123,14 @@ link "$HOME/.claude/settings.json"            "$repo_root/claude/settings.json"
 link "$HOME/.claude/statusline.mjs"           "$repo_root/claude/statusline.mjs"
 link "$HOME/.claude/pstack-models.md"         "$repo_root/claude/pstack-models.md"
 
+link "$HOME/.codex/AGENTS.md"                 "$repo_root/ai/AGENTS.md"
+
 link "$HOME/.pi/agent/AGENTS.md"              "$repo_root/ai/AGENTS.md"
 link "$HOME/.pi/agent/settings.json"          "$repo_root/pi/settings.json"
 link "$HOME/.pi/agent/extensions"             "$repo_root/pi/extensions"
 link "$HOME/.pi/agent/skills"                 "$repo_root/pi/skills"
 
-remove_dangling_repo_links "$HOME/.claude" "$HOME/.claude/hooks" "$HOME/.pi/agent"
+remove_dangling_repo_links "$HOME/.claude" "$HOME/.claude/hooks" "$HOME/.codex" "$HOME/.pi/agent"
 
 link_private_skills
 sync_shared_skills
