@@ -11,8 +11,8 @@ I wanted many agents working at once on one project, and I needed to see what ea
 My requirement in August was "this stuff should loop, it should be observable."
 
 **What I built.**
-Five orchestrators in four months: Pi workflows, a terminal pane system, `orca-dispatch`, `dispatch` (systemd workers on a home Linux server) and `agni`.
-Delivery now runs as T3 Code threads, started by the [`orchestrate`](../ai/skills/orchestrate/SKILL.md) skill and the workflow in [`ai/AGENTS.md`](../ai/AGENTS.md#big-work-goes-to-t3-code-threads).
+Five orchestrators in four months: Pi workflows, a terminal pane system, `orca-dispatch`, `dispatch` (systemd workers on a home Linux server) and a local orchestrator app.
+Delivery now runs as T3 Code threads, started by the [`orchestrate`](../ai/skills/orchestrate/SKILL.md) skill and the workflow in [`ai/AGENTS.md`](../ai/AGENTS.md#routing-work).
 
 **Guardrails.**
 Decisions happen with me first.

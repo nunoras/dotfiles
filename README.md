@@ -11,10 +11,11 @@ The config I use to run coding agents: one rules file for Claude Code, Codex and
   The installers link it into each tool's config folder, so a rule changes in one place and every tool gets it.
 - **Decisions stay with me, execution goes to agents.**
   I make product and design calls in the session.
-  Then each settled piece becomes a ticket with acceptance criteria and tests, and one agent thread builds it ([workflow rules](ai/AGENTS.md#big-work-goes-to-t3-code-threads), [`orchestrate`](ai/skills/orchestrate/SKILL.md)).
+  Then each settled piece becomes a ticket with acceptance criteria and tests, and one agent thread builds it ([workflow rules](ai/AGENTS.md#routing-work), [`orchestrate`](ai/skills/orchestrate/SKILL.md)).
 - **Proof before merge, and a reviewer from a different vendor.**
   [`full-send`](ai/skills/full-send/SKILL.md) merges a PR only when the agent's own proof covers every change, CI is green, and every review-bot finding is fixed or answered.
   Claude builds and GPT Sol reviews read-only in capped rounds through [`sol-loop`](ai/skills/sol-loop/SKILL.md).
+  These delivery skills are my fork of Theo Browne's [tstack](https://github.com/t3dotgg/tstack), extended with my own rules.
 - **Corrections become rules, then hooks.**
   When I correct an agent, the fix goes into a rule.
   A correction that keeps coming back becomes a hook that blocks the mistake before the command runs ([`ai/scripts`](ai/scripts/README.md)).
@@ -24,7 +25,7 @@ The config I use to run coding agents: one rules file for Claude Code, Codex and
   [`cook`](ai/skills/cook/SKILL.md) scores long visual builds with zero-context critics against a numeric bar, and [`council`](ai/skills/council/SKILL.md) gets scored reviews from three vendors.
 - **Cost and model routing.**
   Each role gets its own model and effort level ([`claude/pstack-models.md`](claude/pstack-models.md)).
-  Paid credits and metered services are off by default and granted per task ([`ai/AGENTS.md`](ai/AGENTS.md#scope-and-execution)).
+  Paid credits and metered services are off by default and granted per task ([`ai/AGENTS.md`](ai/AGENTS.md#scope)).
 - **Agents beyond engineering.**
   Agents also run an unattended e-commerce pipeline and draft marketing copy and support replies.
   Anything customer-facing or public waits for my approval ([case studies](docs/case-studies.md#agents-outside-the-codebase)).
@@ -102,3 +103,4 @@ Clone the repo and run `bootstrap.ps1` on Windows or `install.sh` on Linux.
 
 MIT, see [LICENSE](LICENSE).
 Folders with their own LICENSE file, such as [`ai/skills/cook`](ai/skills/cook), keep that license.
+The skills forked from [tstack](https://github.com/t3dotgg/tstack) keep its MIT notice in [`ai/skills/LICENSE-tstack`](ai/skills/LICENSE-tstack).
