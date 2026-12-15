@@ -65,3 +65,15 @@ node ~/.claude/scripts/gh-attach.mjs <pr or issue url> <file>
 GitHub has no API for comment attachments, so the script uploads the file through the comment box in headless Chromium.
 It uses a copy of the signed-in `~/.config/chromium` profile, so it runs on Linux.
 It prints the `user-attachments` URL, which the agent then puts in a comment or description.
+
+## transcript-prompts.mjs
+
+Collects the prompts you typed into Claude Code, Codex, pi and Grok transcripts, so you can review how you work with agents:
+
+```
+node ~/.claude/scripts/transcript-prompts.mjs --out ~/transcript-prompts
+```
+
+It reads the default transcript folders under your home dir, or only the folders you pass with `--root <tool>=<dir>`.
+It skips subagent transcripts, injected context, interrupt notices and duplicate prompts.
+It writes one Markdown file per month and an `index.json` with counts per tool, month and project.
