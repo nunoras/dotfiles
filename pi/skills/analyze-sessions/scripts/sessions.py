@@ -1,18 +1,3 @@
-"""Shared library for analyzing pi agent session logs.
-
-A session is a JSONL file under ~/.pi/agent/sessions/<encoded-cwd>--/, with
-optional nested subagent transcripts under
-<encoded-cwd>--/<parent-id>/<subagent-id>/run-N/<file>.jsonl.
-
-This module provides:
-- Path discovery and subagent detection
-- A one-pass SessionSummary that aggregates cost / tokens / errors / models
-- Generic Filters dataclass with from_args() + argparse helpers
-- Date parsing for absolute (YYYY-MM-DD, ISO) and relative (7d/2w/3h/30m) values
-
-All scripts in this skill import from here.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -29,21 +14,10 @@ from typing import Iterable, Iterator, Optional
 SESSIONS_ROOT = Path(os.path.expanduser("~/.pi/agent/sessions"))
 
 
-# ---------------------------------------------------------------------------
-# Date parsing
-# ---------------------------------------------------------------------------
-
 _REL_RE = re.compile(r"^(\d+)(d|w|h|m)$")
 
 
 def parse_date(value: str) -> datetime:
-    """Parse a CLI date value to an aware UTC datetime.
-
-    Accepts:
-      - relative: '7d', '2w', '3h', '30m'  (ago, from now)
-      - ISO date: '2026-05-21'
-      - ISO datetime: '2026-05-21T14:30:00' or '2026-05-21 14:30:00'
-    """
     value = value.strip()
     m = _REL_RE.match(value)
     if m:
@@ -56,11 +30,9 @@ def parse_date(value: str) -> datetime:
         }[unit]
         return datetime.now(timezone.utc) - delta
 
-    # Normalize ' ' -> 'T' for ISO parsing
     normalized = value.replace(" ", "T")
     if "T" not in normalized:
         normalized = normalized + "T00:00:00"
-    # Tolerate trailing 'Z'
     if normalized.endswith("Z"):
         normalized = normalized[:-1] + "+00:00"
     dt = datetime.fromisoformat(normalized)
@@ -79,13 +51,7 @@ def ts_from_iso(s: str) -> datetime:
     return datetime.fromisoformat(s).astimezone(timezone.utc)
 
 
-# ---------------------------------------------------------------------------
-# Path discovery & session shape
-# ---------------------------------------------------------------------------
-
-
 def is_subagent_path(path: Path) -> bool:
-    """Subagent transcripts live nested >=2 levels below the encoded-cwd dir."""
     try:
         rel = path.relative_to(SESSIONS_ROOT)
     except ValueError:
@@ -94,31 +60,22 @@ def is_subagent_path(path: Path) -> bool:
 
 
 def parent_session_id_from_path(path: Path) -> Optional[str]:
-    """For a subagent transcript, return the parent session's UUID."""
     if not is_subagent_path(path):
         return None
     rel = path.relative_to(SESSIONS_ROOT)
-    # parts[1] is '<timestamp>_<uuid>'
     name = rel.parts[1]
-    # uuid is after the first '_'
     if "_" in name:
         return name.split("_", 1)[1]
     return name
 
 
 def iter_session_files(include_subagents: bool = False) -> Iterator[Path]:
-    """Yield all session JSONL files, optionally including subagent transcripts."""
     if not SESSIONS_ROOT.exists():
         return
     for path in SESSIONS_ROOT.rglob("*.jsonl"):
         if not include_subagents and is_subagent_path(path):
             continue
         yield path
-
-
-# ---------------------------------------------------------------------------
-# Session summary (one pass per file)
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -152,7 +109,7 @@ class SessionSummary:
     tok_cache_write: int = 0
 
     first_user_prompt: str = ""
-    user_prompt_concat: str = ""  # for --grep
+    user_prompt_concat: str = ""
 
     @property
     def message_count(self) -> int:
@@ -168,7 +125,6 @@ class SessionSummary:
 
 
 def summarize_session(path: Path) -> Optional[SessionSummary]:
-    """Single-pass scan; returns None if the file is unreadable / empty."""
     s = SessionSummary(path=path)
     s.is_subagent = is_subagent_path(path)
     s.parent_session_id = parent_session_id_from_path(path)
@@ -207,7 +163,6 @@ def summarize_session(path: Path) -> Optional[SessionSummary]:
             elif t == "message":
                 m = rec.get("message") or {}
                 role = m.get("role")
-                # Track last timestamp from any message
                 mts = m.get("timestamp")
                 if isinstance(mts, (int, float)):
                     s.last_at = ts_from_ms(int(mts))
@@ -235,7 +190,6 @@ def summarize_session(path: Path) -> Optional[SessionSummary]:
                         s.error_count += 1
 
     if not s.id:
-        # No session header — bail.
         return None
     s.user_prompt_concat = "\n".join(user_chunks)
     return s
@@ -268,11 +222,6 @@ def _accumulate_usage(s: SessionSummary, usage) -> None:
     s.tok_cache_write += int(usage.get("cacheWrite") or 0)
 
 
-# ---------------------------------------------------------------------------
-# Record iteration (used by show_session / search / prompts)
-# ---------------------------------------------------------------------------
-
-
 def iter_records(path: Path) -> Iterator[dict]:
     try:
         f = path.open("r", encoding="utf-8", errors="replace")
@@ -289,11 +238,6 @@ def iter_records(path: Path) -> Iterator[dict]:
                 continue
 
 
-# ---------------------------------------------------------------------------
-# Filters
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class Filters:
     since: Optional[datetime] = None
@@ -301,13 +245,13 @@ class Filters:
     cwd_substrs: list = field(default_factory=list)
     model_substrs: list = field(default_factory=list)
     provider: Optional[str] = None
-    session_id: Optional[str] = None  # exact or prefix
-    include_subagents: Optional[bool] = None  # tri-state; script default if None
+    session_id: Optional[str] = None
+    include_subagents: Optional[bool] = None
     limit: Optional[int] = None
     min_cost: Optional[float] = None
     min_messages: Optional[int] = None
     errors_only: bool = False
-    grep: Optional[str] = None  # substring on user text, case-insensitive
+    grep: Optional[str] = None
 
     def matches(self, s: SessionSummary) -> bool:
         if self.session_id:
@@ -340,11 +284,6 @@ class Filters:
 
 
 def add_filter_args(p: argparse.ArgumentParser, *, subagents_default: bool) -> None:
-    """Attach the shared filter flags to a parser.
-
-    subagents_default: whether subagent sessions are included when the user
-    passes neither --include-subagents nor --no-subagents.
-    """
     p.add_argument("--since", metavar="WHEN", help="Lower bound: YYYY-MM-DD, ISO datetime, or relative (7d/2w/3h/30m).")
     p.add_argument("--until", metavar="WHEN", help="Upper bound, same formats as --since.")
     p.add_argument("--cwd", action="append", default=[], metavar="SUBSTR",
@@ -393,7 +332,6 @@ def filters_from_args(args: argparse.Namespace, *, subagents_default: bool) -> F
 
 
 def load_summaries(filters: Filters) -> list:
-    """Discover, summarize, and filter sessions. Sorted newest first."""
     out: list = []
     for path in iter_session_files(include_subagents=bool(filters.include_subagents)):
         s = summarize_session(path)
@@ -406,11 +344,6 @@ def load_summaries(filters: Filters) -> list:
     if filters.limit:
         out = out[: filters.limit]
     return out
-
-
-# ---------------------------------------------------------------------------
-# Formatting helpers
-# ---------------------------------------------------------------------------
 
 
 def fmt_money(x: float) -> str:

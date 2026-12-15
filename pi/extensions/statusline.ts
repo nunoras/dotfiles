@@ -1,35 +1,3 @@
-/**
- * Rich status line - replaces pi's footer with the two-line Claude Code status
- * line from ~/.claude/statusline.mjs.
- *
- * Line 1:  [vendor]  model(gradient)  [ctx bar, 22 wide, 20% marker]  pct%  effort   …right…  branch  (+ins,-del)
- * Line 2:  5-hour: x% (r: ym) | weekly: x% (r: xd zh ym)
- *
- * Palette and behaviour are copied verbatim from the PowerShell version. Line 2
- * is derived from Anthropic's unified rate-limit response headers (present once
- * pi runs Claude on the Max plan via pi-claude-auth), confirmed off a live
- * message:
- *   anthropic-ratelimit-unified-5h-utilization  0.45   (fraction, = 45%)
- *   anthropic-ratelimit-unified-5h-reset        1787674800  (unix seconds)
- *   anthropic-ratelimit-unified-5h-status       allowed
- *   ...and the 7d-* equivalents for the weekly window.
- * Every response is still dumped to ~/.pi/statusline-ratelimit.json (also on
- * demand via /statusline-debug) in case the header shapes ever change.
- *
- * Z.ai (GLM) sends no rate-limit headers at all on 200 responses (verified
- * 2026-08-25 on both the OpenAI and the Anthropic protocol endpoints), so for
- * zai sessions line 2 is fed from the quota dashboard API instead:
- *   GET https://api.z.ai/api/monitor/usage/quota/limit   (Bearer ZAI_API_KEY)
- * Confirmed live-response shape (credits plans, post-2026-07-30; older plans
- * report type TOKENS_LIMIT instead of CREDIT_LIMIT with the same unit codes):
- *   data.limits[] = { type, unit, percentage, usage, currentValue, remaining,
- *                     nextResetTime }
- *     unit 3 = 5-hour window, unit 6 = weekly window, nextResetTime is ms epoch.
- *     Field naming is misleading: `usage` is the window SIZE, `currentValue`
- *     is what was consumed.
- *   data.level = plan tier ("lite" | "pro" | "max").
- */
-
 import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -43,7 +11,6 @@ import type {
 import type { Component, TUI } from "@earendil-works/pi-tui";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
-// pi's own set is wider; these are the ones the status line displays.
 type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
 interface UsageWindow {
@@ -51,11 +18,9 @@ interface UsageWindow {
 	resetsAtMs: number | null;
 }
 
-// ── ANSI helpers ──────────────────────────────────────────────────────
 const ESC = "\x1b";
 const paint = (text: string, code: string) => `${ESC}[${code}m${text}${ESC}[0m`;
 
-// ── Shared state (captured by the footer closure and event handlers) ──
 let ctxRef: ExtensionContext | null = null;
 let tuiRef: TUI | null = null;
 let thinkingLevel: ThinkingLevel = "medium";
@@ -71,7 +36,6 @@ const rateLimits: { fiveHour: UsageWindow | null; weekly: UsageWindow | null } =
 let lastHeaders: Record<string, string> | null = null;
 let lastStatus = 0;
 
-// ── Z.ai (GLM) quota polling ──────────────────────────────────────────
 const ZAI_QUOTA_URL = "https://api.z.ai/api/monitor/usage/quota/limit";
 const ZAI_MIN_POLL_MS = 60_000;
 let zaiFetchInFlight = false;
@@ -82,13 +46,6 @@ function isActiveProviderZai(): boolean {
 	return ctxRef?.model?.provider === "zai";
 }
 
-/**
- * Fetch the Z.ai quota dashboard and feed it into the same line-2 windows the
- * Anthropic headers fill. Only runs while the active model is a zai model, so
- * Claude sessions never touch the endpoint. Throttled to one call a minute;
- * forced on session start and model switches. Failures keep the last known
- * windows and are only surfaced through the debug dump.
- */
 async function refreshZaiQuota(force = false): Promise<void> {
 	const ctx = ctxRef;
 	if (!ctx || !isActiveProviderZai() || zaiFetchInFlight) return;
@@ -105,7 +62,6 @@ async function refreshZaiQuota(force = false): Promise<void> {
 			headers: { Authorization: `Bearer ${key}` },
 			signal: AbortSignal.timeout(10_000),
 		});
-		// The endpoint answers 200 with { success: false, msg } on bad tokens.
 		const body = (await res.json().catch(() => null)) as {
 			success?: boolean;
 			msg?: string;
@@ -131,10 +87,9 @@ async function refreshZaiQuota(force = false): Promise<void> {
 			if (limit.type !== "CREDIT_LIMIT" && limit.type !== "TOKENS_LIMIT") continue;
 			let usedPercent: number | null =
 				typeof limit.percentage === "number" ? limit.percentage : null;
-			// Fallback when percentage is absent: currentValue / usage, where the
-			// misleadingly named `usage` field is the window size.
-			if (usedPercent == null && typeof limit.currentValue === "number" && typeof limit.usage === "number" && limit.usage > 0) {
-				usedPercent = (limit.currentValue / limit.usage) * 100;
+			const { currentValue: consumed, usage: windowSize } = limit;
+			if (usedPercent == null && typeof consumed === "number" && typeof windowSize === "number" && windowSize > 0) {
+				usedPercent = (consumed / windowSize) * 100;
 			}
 			const resetsAtMs = typeof limit.nextResetTime === "number" ? limit.nextResetTime : null;
 			if (limit.unit === 3) parsed.fiveHour = { usedPercent, resetsAtMs };
@@ -143,9 +98,6 @@ async function refreshZaiQuota(force = false): Promise<void> {
 
 		zaiLastError = null;
 		if (applyRateLimits(parsed)) tuiRef?.requestRender();
-		// Re-dump once the fetch settles: the handler-time dump cannot see the
-		// result of this async call, and lastError/lastFetchAt are exactly what
-		// /statusline-debug exists to reveal.
 		dumpDebug(lastStatus, lastHeaders ?? {});
 	} catch (err) {
 		zaiLastError = err instanceof Error ? err.message : String(err);
@@ -155,7 +107,6 @@ async function refreshZaiQuota(force = false): Promise<void> {
 	}
 }
 
-// ── Line 1: model name gradient ───────────────────────────────────────
 function gradient(text: string): string {
 	const ramp = [60, 67, 73, 74, 80];
 	const len = text.length;
@@ -168,7 +119,6 @@ function gradient(text: string): string {
 	return out + `${ESC}[0m`;
 }
 
-// ── Line 1: context bar with the 20% "start a new chat" marker ────────
 function buildBar(pct: number): { bar: string; label: string } {
 	const BAR_WIDTH = 22;
 	const MARKER_PCT = 20;
@@ -183,13 +133,12 @@ function buildBar(pct: number): { bar: string; label: string } {
 	let bar = "";
 	for (let i = 0; i < BAR_WIDTH; i++) {
 		if (i === markerIdx) bar += paint("|", markerColor);
-		else if (i < filled) bar += paint("\u2588", fillColor); // █
-		else bar += paint("\u2591", "38;5;238"); // ░
+		else if (i < filled) bar += paint("\u2588", fillColor);
+		else bar += paint("\u2591", "38;5;238");
 	}
 	return { bar, label: paint(`${Math.round(clamped)}%`, fillColor) };
 }
 
-// ── Line 2: usage windows ─────────────────────────────────────────────
 function remaining(resetsAtMs: number | null): string | null {
 	if (resetsAtMs == null) return null;
 	let s = Math.floor((resetsAtMs - Date.now()) / 1000);
@@ -214,31 +163,28 @@ function usagePart(label: string, w: UsageWindow | null): string | null {
 	return paint(text, "38;5;111");
 }
 
-// ── Rate-limit header parsing (confirmed anthropic-ratelimit-unified-*) ─
 function toNum(v: string): number | null {
 	const n = parseFloat(v.replace(/[%,\s]/g, ""));
 	return Number.isNaN(n) ? null : n;
 }
 
-// Utilization arrives as a 0..1 fraction (0.45 = 45%). Tolerate a future
-// 0..100 form: anything above 1 is taken as an already-scaled percentage.
-function toPercent(v: string): number | null {
+function fractionOrPercentToPercent(v: string): number | null {
 	const n = toNum(v);
 	if (n == null) return null;
 	return n <= 1 ? n * 100 : n;
 }
 
-/**
- * Turn a reset value into an epoch in ms, tolerating the shapes Anthropic
- * might use: ISO 8601 string, unix seconds, unix ms, or seconds-from-now.
- */
+const SMALLEST_EPOCH_MS = 1e12;
+const SMALLEST_EPOCH_SECONDS = 1e9;
+
 function parseReset(v: string): number | null {
 	const s = v.trim();
 	if (/^\d+(\.\d+)?$/.test(s)) {
 		const n = parseFloat(s);
-		if (n > 1e12) return n; // ms epoch
-		if (n > 1e9) return n * 1000; // s epoch
-		return Date.now() + n * 1000; // seconds from now
+		if (n > SMALLEST_EPOCH_MS) return n;
+		if (n > SMALLEST_EPOCH_SECONDS) return n * 1000;
+		const secondsFromNow = n;
+		return Date.now() + secondsFromNow * 1000;
 	}
 	const t = Date.parse(s);
 	return Number.isNaN(t) ? null : t;
@@ -262,9 +208,6 @@ function parseRateLimitHeaders(headers: Record<string, string>): {
 		const lk = rawKey.toLowerCase();
 		if (!lk.includes("ratelimit")) continue;
 
-		// The window token splits the key; everything after it is the field name.
-		// Matching the field on that suffix (not the whole key) is what keeps the
-		// "ratelimit" prefix from being misread as a "limit" field.
 		const segs = lk.split(/[-_]/);
 		let bucket: "fiveHour" | "weekly" | null = null;
 		let fieldIdx = -1;
@@ -289,8 +232,8 @@ function parseRateLimitHeaders(headers: Record<string, string>): {
 		if (field.includes("reset")) b.reset = val;
 		else if (field.includes("remaining")) b.remaining = toNum(val);
 		else if (field.includes("utiliz") || field.includes("percent") || field.includes("pct"))
-			b.percent = toPercent(val);
-		else if (field.includes("used")) b.usedPercent = toPercent(val);
+			b.percent = fractionOrPercentToPercent(val);
+		else if (field.includes("used")) b.usedPercent = fractionOrPercentToPercent(val);
 		else if (field.includes("limit")) b.limit = toNum(val);
 		else if (field.includes("status")) b.status = val;
 	}
@@ -304,7 +247,6 @@ function parseRateLimitHeaders(headers: Record<string, string>): {
 		else if (b.limit != null && b.remaining != null && b.limit > 0)
 			usedPercent = ((b.limit - b.remaining) / b.limit) * 100;
 		const resetsAtMs = b.reset != null ? parseReset(b.reset) : null;
-		// Never fabricate: only emit a window we could actually read something for.
 		if (usedPercent != null || resetsAtMs != null) out[key] = { usedPercent, resetsAtMs };
 	}
 	return out;
@@ -343,9 +285,7 @@ function dumpDebug(status: number, headers: Record<string, string>): void {
 		const payload = {
 			capturedAt: new Date().toISOString(),
 			status,
-			// Full name list (no values) so every present header is visible for confirming names.
 			headerNames: Object.keys(headers).sort(),
-			// Values only for the rate-limit-ish subset.
 			rateLimitHeaders: relevant,
 			parsed: { fiveHour: rateLimits.fiveHour, weekly: rateLimits.weekly },
 			zai: {
@@ -357,11 +297,9 @@ function dumpDebug(status: number, headers: Record<string, string>): void {
 		mkdirSync(dirname(DEBUG_PATH), { recursive: true });
 		writeFileSync(DEBUG_PATH, JSON.stringify(payload, null, 2));
 	} catch {
-		// Debug dump is best-effort; never break the footer over it.
 	}
 }
 
-// ── git diff / detached sha (async, debounced - never in render) ──────
 function git(cwd: string, args: string[]): Promise<string> {
 	return new Promise((resolve) => {
 		execFile("git", ["-C", cwd, ...args], { windowsHide: true, timeout: 5000 }, (err, stdout) => {
@@ -380,7 +318,6 @@ async function runGitRefresh(cwd: string): Promise<void> {
 	for (const line of numstat.split("\n")) {
 		const parts = line.split("\t");
 		if (parts.length >= 2) {
-			// binary files report "-" on both counts
 			if (/^\d+$/.test(parts[0])) ins += parseInt(parts[0], 10);
 			if (/^\d+$/.test(parts[1])) del += parseInt(parts[1], 10);
 		}
@@ -400,12 +337,9 @@ function scheduleGitRefresh(cwd: string): void {
 	}, 250);
 }
 
-// ── Render ────────────────────────────────────────────────────────────
 function renderFooter(width: number, footerData: ReadonlyFooterDataProvider): string[] {
 	const ctx = ctxRef;
 
-	// A non-Anthropic session gets badged. The thing that must never happen is
-	// believing you are on GLM while spending Anthropic quota. Set by scripts/glm.ps1.
 	const vendorEnv = process.env.M2_VENDOR;
 	const vendor = vendorEnv ? paint(` ${vendorEnv.toUpperCase()} `, "1;38;5;231;48;5;97") : "";
 
@@ -427,11 +361,9 @@ function renderFooter(width: number, footerData: ReadonlyFooterDataProvider): st
 
 	const left = [vendor, model, bar, ctxLabel, effort].filter(Boolean).join("  ");
 
-	// Right side: branch + diff.
 	const rawBranch = footerData.getGitBranch();
 	let branch = "";
 	if (rawBranch) {
-		// detached HEAD reports "detached" - show the short sha instead
 		const label = rawBranch === "detached" ? gitState.sha || "detached" : rawBranch;
 		branch = paint(label, "38;5;109");
 	}
@@ -466,7 +398,6 @@ function makeFooter(
 		if (ctxRef) scheduleGitRefresh(ctxRef.cwd);
 		_tui.requestRender();
 	});
-	// Keep the line-2 countdown fresh while idle.
 	const timer = setInterval(() => _tui.requestRender(), 30000);
 
 	return {
@@ -487,27 +418,23 @@ function installFooter(ctx: ExtensionContext): void {
 	footerActive = true;
 }
 
-// ── Entry point ───────────────────────────────────────────────────────
 export default function (pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => {
 		ctxRef = ctx;
 		try {
 			thinkingLevel = (pi.getThinkingLevel?.() as ThinkingLevel) ?? thinkingLevel;
 		} catch {
-			// getThinkingLevel may be unavailable in some contexts; keep the default.
 		}
 		if (ctx.thinkingLevel) thinkingLevel = ctx.thinkingLevel as ThinkingLevel;
 		if (!ctx.hasUI) return;
 		installFooter(ctx);
 		scheduleGitRefresh(ctx.cwd);
-		// GLM sessions: seed line 2 before the first turn completes.
 		void refreshZaiQuota(true);
 	});
 
 	pi.on("model_select", (_event, ctx) => {
 		ctxRef = ctx;
 		tuiRef?.requestRender();
-		// Switching onto a GLM model (or away) changes whether line 2 is zai-fed.
 		void refreshZaiQuota(true);
 	});
 
@@ -532,8 +459,6 @@ export default function (pi: ExtensionAPI) {
 		lastHeaders = event.headers;
 		lastStatus = event.status;
 		const changed = applyRateLimits(parseRateLimitHeaders(event.headers));
-		// zai responses carry no rate-limit headers; usage comes from the quota
-		// dashboard instead. Throttled inside; a no-op on non-zai sessions.
 		if (isActiveProviderZai()) void refreshZaiQuota();
 		dumpDebug(event.status, event.headers);
 		if (changed) tuiRef?.requestRender();
@@ -560,7 +485,6 @@ export default function (pi: ExtensionAPI) {
 				ctx.ui.notify("No provider response captured yet. Send a message first.", "warning");
 				return;
 			}
-			// Also re-poll the zai quota when running GLM, so the dump is fresh.
 			await refreshZaiQuota(true);
 			dumpDebug(lastStatus, lastHeaders ?? {});
 			ctx.ui.notify(`Wrote ${DEBUG_PATH}`, "info");

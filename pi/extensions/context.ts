@@ -1,20 +1,3 @@
-/**
- * /context — Visualize current context usage as a colored grid overlay.
- *
- * Shows a grid of colored squares representing token usage, broken down by:
- * - System prompt
- * - User messages
- * - Assistant text
- * - Assistant thinking
- * - Tool results (per tool: read, bash, edit, write, grep, find, ls, custom)
- * - Compaction summaries
- * - Custom/injected messages
- * - Images (estimated)
- * - Free space
- *
- * Also shows cache stats and optimization suggestions.
- */
-
 import type {
 	ExtensionAPI,
 	ExtensionCommandContext,
@@ -24,25 +7,22 @@ import type {
 import type { AssistantMessage, ToolResultMessage, UserMessage } from "@mariozechner/pi-ai";
 import { matchesKey, truncateToWidth, visibleWidth } from "@mariozechner/pi-tui";
 
-// ── Category definitions ──────────────────────────────────────────────
-
 interface Category {
 	key: string;
 	label: string;
 	tokens: number;
 	color: (theme: Theme, text: string) => string;
-	square: string; // The actual rendered square character
+	square: string;
 }
 
-// Color helpers using ANSI 256-color codes for richer palette
 const ansi256Fg = (code: number, text: string) => `\x1b[38;5;${code}m${text}\x1b[0m`;
 const ansi256Bg = (code: number, text: string) => `\x1b[48;5;${code}m${text}\x1b[0m`;
 
-// ── Token estimation for individual messages ──────────────────────────
+const CHARS_PER_TOKEN = 4;
+const ESTIMATED_TOKENS_PER_IMAGE = 1600;
 
 function estimateStringTokens(text: string): number {
-	// ~4 chars per token, rough but consistent with pi's estimateTokens
-	return Math.ceil(text.length / 4);
+	return Math.ceil(text.length / CHARS_PER_TOKEN);
 }
 
 function estimateContentTokens(content: string | Array<{ type: string; [k: string]: any }>): number {
@@ -52,14 +32,11 @@ function estimateContentTokens(content: string | Array<{ type: string; [k: strin
 		if (block.type === "text") {
 			total += estimateStringTokens(block.text ?? "");
 		} else if (block.type === "image") {
-			// Images are typically ~1600 tokens for a standard image
-			total += 1600;
+			total += ESTIMATED_TOKENS_PER_IMAGE;
 		}
 	}
 	return total;
 }
-
-// ── Breakdown computation ─────────────────────────────────────────────
 
 interface ContextBreakdown {
 	categories: Category[];
@@ -80,7 +57,6 @@ function computeBreakdown(ctx: any): ContextBreakdown | null {
 	const { contextWindow } = usage;
 	const branch = ctx.sessionManager.getBranch();
 
-	// Accumulators
 	let systemPromptTokens = 0;
 	let userTokens = 0;
 	let assistantTextTokens = 0;
@@ -95,14 +71,12 @@ function computeBreakdown(ctx: any): ContextBreakdown | null {
 	let turnCount = 0;
 	let messageCount = 0;
 
-	// Estimate system prompt tokens
 	try {
 		const sysPrompt = ctx.getSystemPrompt();
 		if (sysPrompt) {
 			systemPromptTokens = estimateStringTokens(sysPrompt);
 		}
 	} catch {
-		// May not be available outside of a turn
 		systemPromptTokens = 0;
 	}
 
@@ -121,7 +95,7 @@ function computeBreakdown(ctx: any): ContextBreakdown | null {
 						if (block.type === "text") {
 							userTokens += estimateStringTokens(block.text);
 						} else if (block.type === "image") {
-							imageTokens += 1600;
+							imageTokens += ESTIMATED_TOKENS_PER_IMAGE;
 						}
 					}
 				}
@@ -136,10 +110,8 @@ function computeBreakdown(ctx: any): ContextBreakdown | null {
 					if (block.type === "text") {
 						assistantTextTokens += estimateStringTokens(block.text);
 					} else if (block.type === "thinking") {
-						// Thinking tokens are in the output but we estimate content size
 						thinkingTokens += estimateStringTokens(block.thinking);
 					}
-					// ToolCall blocks: their tokens are small (function name + args JSON)
 					if ((block as any).type === "tool_use" || (block as any).toolCallId) {
 						assistantTextTokens += estimateStringTokens(
 							JSON.stringify((block as any).arguments ?? {})
@@ -166,7 +138,6 @@ function computeBreakdown(ctx: any): ContextBreakdown | null {
 		}
 	}
 
-	// Build categories list
 	const categories: Category[] = [];
 
 	const addCat = (
@@ -182,27 +153,26 @@ function computeBreakdown(ctx: any): ContextBreakdown | null {
 	};
 
 	addCat("system", "System Prompt", systemPromptTokens,
-		(th, t) => ansi256Fg(141, t), ansi256Bg(141, "  ")); // Purple
+		(th, t) => ansi256Fg(141, t), ansi256Bg(141, "  "));
 
 	addCat("user", "User Messages", userTokens,
-		(th, t) => ansi256Fg(75, t), ansi256Bg(75, "  ")); // Blue
+		(th, t) => ansi256Fg(75, t), ansi256Bg(75, "  "));
 
 	addCat("assistant", "Assistant Text", assistantTextTokens,
-		(th, t) => ansi256Fg(114, t), ansi256Bg(114, "  ")); // Green
+		(th, t) => ansi256Fg(114, t), ansi256Bg(114, "  "));
 
 	addCat("thinking", "Thinking", thinkingTokens,
-		(th, t) => ansi256Fg(216, t), ansi256Bg(216, "  ")); // Orange
+		(th, t) => ansi256Fg(216, t), ansi256Bg(216, "  "));
 
-	// Tool categories — sorted by tokens descending
 	const builtinTools: Record<string, { label: string; colorCode: number }> = {
-		read: { label: "Tool: read", colorCode: 73 },      // Teal
-		bash: { label: "Tool: bash", colorCode: 167 },     // Red
-		edit: { label: "Tool: edit", colorCode: 179 },     // Gold
-		write: { label: "Tool: write", colorCode: 143 },   // Olive
-		grep: { label: "Tool: grep", colorCode: 109 },     // Steel blue
-		find: { label: "Tool: find", colorCode: 146 },     // Light purple
-		ls: { label: "Tool: ls", colorCode: 108 },         // Sage
-		subagent: { label: "Tool: subagent", colorCode: 175 }, // Pink
+		read: { label: "Tool: read", colorCode: 73 },
+		bash: { label: "Tool: bash", colorCode: 167 },
+		edit: { label: "Tool: edit", colorCode: 179 },
+		write: { label: "Tool: write", colorCode: 143 },
+		grep: { label: "Tool: grep", colorCode: 109 },
+		find: { label: "Tool: find", colorCode: 146 },
+		ls: { label: "Tool: ls", colorCode: 108 },
+		subagent: { label: "Tool: subagent", colorCode: 175 },
 		web_search: { label: "Tool: web_search", colorCode: 74 },
 		web_fetch: { label: "Tool: web_fetch", colorCode: 38 },
 		ask_user_question: { label: "Tool: ask_user", colorCode: 183 },
@@ -211,7 +181,6 @@ function computeBreakdown(ctx: any): ContextBreakdown | null {
 		youtube_search: { label: "Tool: yt_search", colorCode: 196 },
 	};
 
-	// Custom tool fallback colors
 	const customToolColors = [132, 166, 130, 97, 136, 169, 103, 172];
 	let customColorIdx = 0;
 
@@ -225,28 +194,25 @@ function computeBreakdown(ctx: any): ContextBreakdown | null {
 	}
 
 	addCat("compaction", "Compaction", compactionTokens,
-		(th, t) => ansi256Fg(245, t), ansi256Bg(245, "  ")); // Gray
+		(th, t) => ansi256Fg(245, t), ansi256Bg(245, "  "));
 
 	addCat("custom", "Custom Messages", customMessageTokens,
-		(th, t) => ansi256Fg(183, t), ansi256Bg(183, "  ")); // Lavender
+		(th, t) => ansi256Fg(183, t), ansi256Bg(183, "  "));
 
 	addCat("images", "Images", imageTokens,
-		(th, t) => ansi256Fg(219, t), ansi256Bg(219, "  ")); // Pink
+		(th, t) => ansi256Fg(219, t), ansi256Bg(219, "  "));
 
-	// Calculate used tokens from categories
 	const usedFromCategories = categories.reduce((s, c) => s + c.tokens, 0);
 
-	// Use the real context usage if available, otherwise use our estimate
 	const totalTokens = usage.tokens ?? usedFromCategories;
 	const freeTokens = Math.max(0, contextWindow - totalTokens);
 
-	// Add free space
 	categories.push({
 		key: "free",
 		label: "Free",
 		tokens: freeTokens,
 		color: (_th, t) => ansi256Fg(240, t),
-		square: ansi256Bg(236, "  "), // Dark gray
+		square: ansi256Bg(236, "  "),
 	});
 
 	return {
@@ -262,24 +228,20 @@ function computeBreakdown(ctx: any): ContextBreakdown | null {
 	};
 }
 
-// ── Grid rendering ────────────────────────────────────────────────────
-
 function renderGrid(
 	breakdown: ContextBreakdown,
 	width: number,
 	theme: Theme,
 ): string[] {
 	const lines: string[] = [];
-	const squareW = 2; // Each grid cell is 2 chars wide
+	const squareW = 2;
 	const cols = Math.floor(width / squareW);
 	if (cols <= 0) return lines;
 
-	// Target ~10-15 rows of grid for good visual density
 	const targetRows = Math.min(15, Math.max(6, Math.floor(width / 8)));
 	const cellsTotal = cols * targetRows;
 	const tokensPerCell = breakdown.contextWindow / cellsTotal;
 
-	// Build cell array
 	const cells: string[] = [];
 	let cellIdx = 0;
 	for (const cat of breakdown.categories) {
@@ -292,19 +254,16 @@ function renderGrid(
 			cellIdx++;
 		}
 	}
-	// Fill remaining with free space
 	while (cellIdx < cellsTotal) {
 		const freeCat = breakdown.categories.find((c) => c.key === "free");
 		cells.push(freeCat?.square ?? ansi256Bg(236, "  "));
 		cellIdx++;
 	}
 
-	// Calculate grid width and centering padding
 	const gridW = cols * squareW;
 	const leftPad = Math.floor((width - gridW) / 2);
 	const leftPadStr = leftPad > 0 ? " ".repeat(leftPad) : "";
 
-	// Render grid rows
 	for (let row = 0; row < targetRows; row++) {
 		const start = row * cols;
 		const end = Math.min(start + cols, cells.length);
@@ -318,8 +277,6 @@ function renderGrid(
 	return lines;
 }
 
-// ── Overlay component ─────────────────────────────────────────────────
-
 function formatTokens(n: number): string {
 	if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
 	if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
@@ -332,7 +289,7 @@ function buildOverlay(
 	width: number,
 ): string[] {
 	const lines: string[] = [];
-	const innerW = width - 2; // two border chars (│ on each side)
+	const innerW = width - 2;
 
 	const pad = (s: string, len: number) => {
 		const vis = visibleWidth(s);
@@ -349,21 +306,17 @@ function buildOverlay(
 		theme.fg("dim", "─".repeat(innerW)) +
 		theme.fg("border", "│");
 
-	// Top border
 	lines.push(theme.fg("border", `╭${"─".repeat(innerW)}╮`));
 
-	// Title
 	const pct = breakdown.percent !== null ? ` (${breakdown.percent.toFixed(1)}%)` : "";
 	const titleText = `Context Window Usage${pct}`;
 	lines.push(row(theme.bold(theme.fg("accent", titleText))));
 
-	// Subtitle: model info
 	const modelLine = `${formatTokens(breakdown.totalTokens)} / ${formatTokens(breakdown.contextWindow)} tokens`;
 	lines.push(row(theme.fg("muted", modelLine)));
 
 	lines.push(emptyRow());
 
-	// Grid — render into innerW and wrap with borders
 	const gridLines = renderGrid(breakdown, innerW, theme);
 	for (const gl of gridLines) {
 		lines.push(
@@ -377,11 +330,9 @@ function buildOverlay(
 	lines.push(hr());
 	lines.push(emptyRow());
 
-	// Legend — two columns
 	const nonFreeCategories = breakdown.categories.filter((c) => c.key !== "free");
 	const freeCat = breakdown.categories.find((c) => c.key === "free");
 
-	// Calculate column layout: 1 leading space (from row/pad) + 1 extra + colW + colW + trailing
 	const colW = Math.floor((innerW - 2) / 2);
 
 	const formatEntry = (cat: Category, w: number): string => {
@@ -407,7 +358,6 @@ function buildOverlay(
 		);
 	}
 
-	// Free space entry
 	if (freeCat && freeCat.tokens > 0) {
 		const pctStr = ((freeCat.tokens / breakdown.contextWindow) * 100).toFixed(1);
 		const label = `${freeCat.square} ${freeCat.color(theme, freeCat.label)}`;
@@ -419,7 +369,6 @@ function buildOverlay(
 	lines.push(hr());
 	lines.push(emptyRow());
 
-	// Stats section — wrap items to fit innerW
 	const stats = [
 		`Turns: ${breakdown.turnCount}`,
 		`Messages: ${breakdown.messageCount}`,
@@ -430,7 +379,6 @@ function buildOverlay(
 	lines.push(row(theme.fg("accent", theme.bold("Session Stats"))));
 	const sep = theme.fg("dim", "  │  ");
 	const sepW = visibleWidth(sep);
-	// Available content width: innerW minus the leading space added by row()
 	const contentW = innerW - 1;
 	let currentLine = "";
 	let currentW = 0;
@@ -440,7 +388,6 @@ function buildOverlay(
 		const needsSep = currentW > 0;
 		const addW = (needsSep ? sepW : 0) + itemW;
 		if (currentW > 0 && currentW + addW > contentW) {
-			// Flush current line and start a new one
 			lines.push(row(currentLine));
 			currentLine = item;
 			currentW = itemW;
@@ -451,7 +398,6 @@ function buildOverlay(
 	}
 	if (currentLine) lines.push(row(currentLine));
 
-	// Warnings / suggestions
 	const suggestions: string[] = [];
 	if (breakdown.percent !== null && breakdown.percent > 80) {
 		suggestions.push("⚠ Context usage above 80% — consider /compact");
@@ -460,7 +406,6 @@ function buildOverlay(
 		suggestions.push("🔴 Near context limit — compaction strongly recommended");
 	}
 
-	// Find biggest tool consumer
 	const toolCats = breakdown.categories.filter((c) => c.key.startsWith("tool:"));
 	const biggestTool = toolCats.sort((a, b) => b.tokens - a.tokens)[0];
 	if (biggestTool && biggestTool.tokens > breakdown.contextWindow * 0.2) {
@@ -481,16 +426,12 @@ function buildOverlay(
 
 	lines.push(emptyRow());
 
-	// Help
 	lines.push(row(theme.fg("dim", "Press Escape to close")));
 
-	// Bottom border
 	lines.push(theme.fg("border", `╰${"─".repeat(innerW)}╯`));
 
 	return lines;
 }
-
-// ── Extension entry point ─────────────────────────────────────────────
 
 export default function (pi: ExtensionAPI) {
 	pi.registerCommand("context", {

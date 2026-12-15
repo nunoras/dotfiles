@@ -1,14 +1,3 @@
-/**
- * Persistent Project Memory Extension
- *
- * Maintains a MEMORY.md file as long-term project memory that the agent
- * reads at session start and updates throughout the session.
- *
- * - /memory or Alt+M to toggle on/off
- * - State persists per session
- * - When inactive, does nothing at all
- */
-
 import type { ExtensionAPI, ExtensionContext } from "@mariozechner/pi-coding-agent";
 import { Key } from "@mariozechner/pi-tui";
 import { existsSync, writeFileSync } from "node:fs";

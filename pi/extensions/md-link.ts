@@ -1,16 +1,3 @@
-/**
- * Markdown Link Extension
- *
- * Links a .md file to the session for collaborative editing.
- * Agent responses are appended to the file (viewable rendered in Obsidian).
- * User edits the file directly, then sends changes back via /send-diff.
- *
- * Commands:
- *   /link-md <filepath>  — Link a markdown file to this session
- *   /unlink-md           — Unlink the current file
- *   /send-diff (or /sd)  — Send your edits as a message to the agent
- */
-
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -18,8 +5,6 @@ import * as path from "node:path";
 export default function (pi: ExtensionAPI) {
   let linkedFile: string | null = null;
   let lastKnownContent: string = "";
-
-  // --- State restoration on session restart ---
 
   pi.on("session_start", async (_event, ctx) => {
     let lastLinkData: { file: string | null } | undefined;
@@ -41,8 +26,6 @@ export default function (pi: ExtensionAPI) {
     }
   });
 
-  // --- Commands ---
-
   pi.registerCommand("link-md", {
     description: "Link a .md file for collaborative editing",
     handler: async (args, ctx) => {
@@ -56,7 +39,6 @@ export default function (pi: ExtensionAPI) {
         ? filepath
         : path.resolve(ctx.cwd, filepath);
 
-      // Create file + directories if needed
       if (!fs.existsSync(resolved)) {
         fs.mkdirSync(path.dirname(resolved), { recursive: true });
         fs.writeFileSync(resolved, "", "utf-8");
@@ -91,7 +73,6 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
-  // Shared handler for /send-diff and /sd
   const handleSendDiff = async (_args: string, ctx: any) => {
     if (!linkedFile) {
       ctx.ui.notify("No file linked. Use /link-md first.", "warning");
@@ -132,16 +113,12 @@ export default function (pi: ExtensionAPI) {
     handler: handleSendDiff,
   });
 
-  // --- Append assistant responses to linked file ---
-
   pi.on("message_end", async (event, _ctx) => {
     if (!linkedFile) return;
 
     const msg = event.message;
     if (!("role" in msg) || msg.role !== "assistant") return;
 
-    // Skip intermediate messages that include tool calls —
-    // only append the final text response
     const hasToolUse = msg.content.some((c: any) => c.type === "tool_use");
     if (hasToolUse) return;
 
@@ -161,28 +138,21 @@ export default function (pi: ExtensionAPI) {
       fs.writeFileSync(linkedFile, updated, "utf-8");
       lastKnownContent = updated;
     } catch {
-      // File may have been deleted externally
     }
   });
 }
 
-// --- Diff computation ---
-
 function computeMessage(oldContent: string, newContent: string): string | null {
   if (oldContent === newContent) return null;
 
-  // Case 1: Simple append (most common — user wrote at the end)
-  // This path sends the text exactly as-is, like typing in the TUI
   if (newContent.startsWith(oldContent)) {
     const appended = newContent.slice(oldContent.length).trim();
     return appended || null;
   }
 
-  // Case 2: Inline edits — line-level diff
   const oldLines = oldContent.split("\n");
   const newLines = newContent.split("\n");
 
-  // Find common prefix (identical lines from start)
   let start = 0;
   while (
     start < oldLines.length &&
@@ -192,7 +162,6 @@ function computeMessage(oldContent: string, newContent: string): string | null {
     start++;
   }
 
-  // Find common suffix (identical lines from end)
   let oldEnd = oldLines.length - 1;
   let newEnd = newLines.length - 1;
   while (
@@ -209,15 +178,12 @@ function computeMessage(oldContent: string, newContent: string): string | null {
 
   if (removed.length === 0 && added.length === 0) return null;
 
-  // Pure insertion (no lines removed) — send just the new text
   if (removed.length === 0) {
     return added.join("\n").trim() || null;
   }
 
-  // Mixed changes (edits/replacements) — format with context
   const parts: string[] = [];
 
-  // Add location context
   if (start > 0) {
     const ctx = oldLines[start - 1].trim().slice(0, 100);
     if (ctx) parts.push(`[After: "${ctx}"]`);
