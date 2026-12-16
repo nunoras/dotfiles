@@ -102,5 +102,5 @@ Clone the repo and run `bootstrap.ps1` on Windows or `install.sh` on Linux.
 ## License
 
 MIT, see [LICENSE](LICENSE).
-Folders with their own LICENSE file, such as [`ai/skills/cook`](ai/skills/cook), keep that license.
+Folders with their own LICENSE file, such as [`ai/skills/cook`](ai/skills/cook) and [`ai/skills/humanizer`](ai/skills/humanizer), keep that license.
 The skills forked from [tstack](https://github.com/t3dotgg/tstack) keep its MIT notice in [`ai/skills/LICENSE-tstack`](ai/skills/LICENSE-tstack).
