@@ -7,7 +7,7 @@ Before you change code, pick a route by size and say which one you chose.
 - **Trivial tweak, no PR.** Do it in the session.
 - **Small.** One PR, settled design, fits in one session.
   Build it on a new branch without asking, and show me the result and its proof.
-  Then stop before the PR: "Built on `<branch>`. Say 'full send' to ship it."
+  Unless I already asked for the PR, stop there: "Built on `<branch>`. Say 'full send' to ship it."
   `full-send` merges without asking, so never start it on your own.
   If the design is unclear, use `grilling` first.
 - **Big.** Needs a spec or tickets, spans sessions, splits into parallel tasks, or touches several subsystems.

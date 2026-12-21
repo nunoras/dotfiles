@@ -99,6 +99,11 @@
     }
   },
   "feedbackDrafts": "off",
+  "modelSettings": {
+    "claude-fable-5-1": {
+      "effortLevel": "medium"
+    }
+  },
   "autoCompactWindow": 300000,
   "awaySummaryEnabled": false,
   "tui": "default",
