@@ -15,13 +15,39 @@
       "Bash(gh run list *)",
       "Bash(gh run view *)"
     ],
+    "deny": [
+      "ScheduleWakeup",
+      "ReportFindings",
+      "Workflow"
+    ],
     "defaultMode": "auto"
   },
+  "enableArtifact": false,
   "model": "opus[1m]",
   "skillOverrides": {
     "domain-modeling": "name-only",
     "prototype": "name-only",
-    "research": "name-only"
+    "research": "name-only",
+    "dataviz": "user-invocable-only",
+    "claude-api": "user-invocable-only",
+    "code-review": "user-invocable-only",
+    "update-config": "user-invocable-only",
+    "run": "user-invocable-only",
+    "loop": "user-invocable-only",
+    "claude-approvals": "user-invocable-only",
+    "plugin-authoring": "user-invocable-only",
+    "workflow-authoring": "user-invocable-only",
+    "keybindings-help": "user-invocable-only",
+    "fewer-permission-prompts": "user-invocable-only",
+    "simplify": "user-invocable-only",
+    "artifact-design": "user-invocable-only",
+    "artifact-diagramming": "user-invocable-only",
+    "cook": "name-only",
+    "omarchy-app": "name-only",
+    "diagnose-crash": "name-only",
+    "pdf-reader": "name-only",
+    "youtube-transcript": "name-only",
+    "orchestrate": "name-only"
   },
   "hooks": {
     "SessionStart": [
