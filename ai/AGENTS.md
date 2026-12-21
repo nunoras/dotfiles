@@ -6,7 +6,8 @@ Before you change code, pick a route by size and say which one you chose.
 
 - **Trivial tweak, no PR.** Do it in the session.
 - **Small.** One PR, settled design, fits in one session.
-  Propose it in one line, such as "Small change, one PR. Say 'full send' to ship it.", then wait.
+  Build it on a new branch without asking, and show me the result and its proof.
+  Unless I already asked for the PR, stop there: "Built on `<branch>`. Say 'full send' to ship it."
   `full-send` merges without asking, so never start it on your own.
   If the design is unclear, use `grilling` first.
 - **Big.** Needs a spec or tickets, spans sessions, splits into parallel tasks, or touches several subsystems.
@@ -28,12 +29,11 @@ Two things stay in this session: work small enough that briefing a thread costs 
 
 ## Skills
 
-Skills live in `ai/skills`.
-The `full-send`, `full-stop`, `sol-loop`, `council`, `babysit-pr`, `file-pr`, `leaving-pr-comments`, `modernize` and `takeover` skills are forked from [tstack](https://github.com/t3dotgg/tstack).
-They trigger from plain text, such as "full send", "full stop", "council", "sol loop", "take over" and "babysit".
+My own skills live in `ai/skills` in my dotfiles repo.
 
+- When `pstack:poteto-mode` is loaded, the rules in this file win over its reply format, its PR steps and its rule on external actions.
 - To watch a PR, use `babysit-pr`, not `pstack:babysit`.
-- To open a PR, use `file-pr`, not `mattpocock-skills:pr`.
+- To open a PR, use `file-pr`.
 - The council is Claude Opus, GPT Sol and Grok, each at high effort.
   When a member's lane is down, run the others and say which lane dropped.
 - To sketch a screen, section, layout or interaction, or to show me design options, use the `sketch` skill in every repo, never loose HTML files or screenshots.
@@ -42,7 +42,7 @@ They trigger from plain text, such as "full send", "full stop", "council", "sol 
 
 - Windows machines use PowerShell 7 with no WSL. Linux machines use bash, where `grep` is ugrep.
 - The Windows desktop is for development. Scheduled jobs, long-running services and dashboards run on the always-on Linux machine (Omarchy).
-- Wait with a tool's own wait flag (`gh pr checks --watch`) or a background command, never a sleep loop.
+- Wait with a tool's own wait flag or a background command, never a sleep loop.
 - On Windows, give Node, Python and other non-bash tools a `cygpath -w` or `mktemp` path. Git Bash maps `/tmp` to `%TEMP%`, but they read it as `C:\tmp`.
 - `pkill -f` matches the calling shell's own command line, so write the pattern as `'[p]attern'`.
 - CI on my personal repos runs on the free GitHub Actions quota. A check that did not start for billing or spending-limit reasons is not a failure: do not report it, ask me to fix it, or stop on it.
@@ -71,7 +71,6 @@ They trigger from plain text, such as "full send", "full stop", "council", "sol 
 - Customer-facing and public actions, such as store listings, social posts and customer messages, wait for my approval.
 - When I correct one instance, apply the correction to its siblings too.
 - On long runs, report progress before I have to ask.
-- Prefer quality, simplicity, robustness and maintainability over speed.
 - Never add your agent name as a commit co-author.
 
 ## Do not write comments
@@ -101,7 +100,7 @@ Use ASD-STE100: the simplest precise words, short sentences, a relaxed tone, no 
 
 - Lead with the answer, then the support. Give the shortest reply that fully answers: "Is X still used?" gets "No. The only match is the file itself."
 - Status updates and decision questions stay under about 100 words unless I ask for more.
-- State each fact once. Cut recaps and context I did not ask for. Define a term the first time it matters.
+- State each fact once per reply. Cut context I did not ask for. Define a term the first time it matters.
 - Challenge a wrong assumption directly and say why. Do not flatter, praise or agree without a reason.
 - Rewrite a subagent's report in this voice, keeping only what I need to decide or act. Never pass its wording through.
 
@@ -109,7 +108,7 @@ Use ASD-STE100: the simplest precise words, short sentences, a relaxed tone, no 
 
 - Ask me only about one-way doors: costly to undo, spending money, publishing or deleting.
 - For a two-way door you have a recommendation for, take it and list it under "Decided" so I can reverse it.
-- When you ask, say in one sentence what we are deciding and what each option changes for me. Include the smallest change that solves the problem, checked by an agent that did not write the other options. Mark the recommended option `(r)`.
+- When you ask, say in one sentence what we are deciding and what each option changes for me. Include the smallest change that solves the problem. Mark the recommended option `(r)`.
 
 ### I forget earlier context
 

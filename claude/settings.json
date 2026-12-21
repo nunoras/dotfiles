@@ -19,9 +19,9 @@
   },
   "model": "opus[1m]",
   "skillOverrides": {
-    "mattpocock-skills:tdd": "off",
-    "mattpocock-skills:code-review": "off",
-    "mattpocock-skills:resolving-merge-conflicts": "off"
+    "domain-modeling": "name-only",
+    "prototype": "name-only",
+    "research": "name-only"
   },
   "hooks": {
     "SessionStart": [
@@ -87,7 +87,7 @@
   },
   "enabledPlugins": {
     "pstack@open-pstack": true,
-    "mattpocock-skills@claude-plugins-official": true,
+    "mattpocock-skills@claude-plugins-official": false,
     "stripe@claude-plugins-official": false
   },
   "extraKnownMarketplaces": {
@@ -99,12 +99,8 @@
     }
   },
   "feedbackDrafts": "off",
-  "effortLevel": "high",
   "modelSettings": {
     "claude-fable-5-1": {
-      "effortLevel": "medium"
-    },
-    "claude-opus-5-5": {
       "effortLevel": "medium"
     }
   },

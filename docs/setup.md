@@ -66,7 +66,7 @@ Windows Terminal rewrites its `settings.json` in place, so `install.ps1` merges 
 ## Every agent tool gets every skill
 
 Shared skills live in [`ai/skills`](../ai/skills).
-Claude Code reads them through `~/.claude/skills` and gets pstack and mattpocock-skills as plugins.
+Claude Code reads them through `~/.claude/skills` and gets pstack as a plugin.
 [`ai/scripts/skills-sync.mjs`](../ai/scripts/skills-sync.mjs) links the shared skills and the skills of every enabled Claude plugin into `~/.agents/skills`, which Pi and Codex both scan.
 
 - It runs from both installers and from a Claude `SessionStart` hook, so plugin updates and new skills show up on the next Claude session.
@@ -74,8 +74,12 @@ Claude Code reads them through `~/.claude/skills` and gets pstack and mattpocock
   It leaves alone skills that other tools install there, such as `npx skills add`.
 - When two skills have the same name, the first one wins.
   Personal skills come first, then plugins in `enabledPlugins` order.
-  That is why `pstack` comes before `mattpocock-skills` in `claude/settings.json`.
 - Plugin skills get the plugin name as a folder prefix, for example `pstack-poteto-mode`.
+
+`grilling` and `wayfinder` are unchanged copies from [mattpocock/skills](https://github.com/mattpocock/skills) at commit `6634aff`.
+`wayfinder` calls `domain-modeling`, `research` and `prototype`, and needs `setup-matt-pocock-skills` once per repo, so those are copied too.
+Claude Code lists the first three by name only, through `skillOverrides` in `claude/settings.json`.
+To update them, copy the same folders again from a newer commit and change the commit here.
 
 The hooks and the other scripts in `ai/scripts` are described in [`ai/scripts/README.md`](../ai/scripts/README.md).
 
