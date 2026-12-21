@@ -18,11 +18,6 @@
     "defaultMode": "auto"
   },
   "model": "opus[1m]",
-  "skillOverrides": {
-    "mattpocock-skills:tdd": "off",
-    "mattpocock-skills:code-review": "off",
-    "mattpocock-skills:resolving-merge-conflicts": "off"
-  },
   "hooks": {
     "SessionStart": [
       {
@@ -99,15 +94,6 @@
     }
   },
   "feedbackDrafts": "off",
-  "effortLevel": "high",
-  "modelSettings": {
-    "claude-fable-5-1": {
-      "effortLevel": "medium"
-    },
-    "claude-opus-5-5": {
-      "effortLevel": "medium"
-    }
-  },
   "autoCompactWindow": 300000,
   "awaySummaryEnabled": false,
   "tui": "default",
