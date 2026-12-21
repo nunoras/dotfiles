@@ -18,6 +18,11 @@
     "defaultMode": "auto"
   },
   "model": "opus[1m]",
+  "skillOverrides": {
+    "domain-modeling": "name-only",
+    "prototype": "name-only",
+    "research": "name-only"
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -82,7 +87,7 @@
   },
   "enabledPlugins": {
     "pstack@open-pstack": true,
-    "mattpocock-skills@claude-plugins-official": true,
+    "mattpocock-skills@claude-plugins-official": false,
     "stripe@claude-plugins-official": false
   },
   "extraKnownMarketplaces": {

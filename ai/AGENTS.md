@@ -6,7 +6,8 @@ Before you change code, pick a route by size and say which one you chose.
 
 - **Trivial tweak, no PR.** Do it in the session.
 - **Small.** One PR, settled design, fits in one session.
-  Propose it in one line, such as "Small change, one PR. Say 'full send' to ship it.", then wait.
+  Build it on a new branch without asking, and show me the result and its proof.
+  Then stop before the PR: "Built on `<branch>`. Say 'full send' to ship it."
   `full-send` merges without asking, so never start it on your own.
   If the design is unclear, use `grilling` first.
 - **Big.** Needs a spec or tickets, spans sessions, splits into parallel tasks, or touches several subsystems.
@@ -32,7 +33,7 @@ My own skills live in `ai/skills` in my dotfiles repo.
 
 - When `pstack:poteto-mode` is loaded, the rules in this file win over its reply format, its PR steps and its rule on external actions.
 - To watch a PR, use `babysit-pr`, not `pstack:babysit`.
-- To open a PR, use `file-pr`, not `mattpocock-skills:pr`.
+- To open a PR, use `file-pr`.
 - The council is Claude Opus, GPT Sol and Grok, each at high effort.
   When a member's lane is down, run the others and say which lane dropped.
 - To sketch a screen, section, layout or interaction, or to show me design options, use the `sketch` skill in every repo, never loose HTML files or screenshots.
